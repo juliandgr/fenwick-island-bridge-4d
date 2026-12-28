@@ -1,0 +1,2189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>4D/5D Bridge Construction Simulator — Fenwick Island Bridge (BR 3-437 / SR 54)</title>
+<style>
+  :root {
+    --bg: rgba(14, 16, 20, 0.56);
+    --bg-strong: rgba(11, 13, 17, 0.68);
+    --surface: rgba(25, 29, 36, 0.55);
+    --border: rgba(148, 163, 184, 0.35);
+    --border-hi: rgba(216, 211, 200, 0.85);
+    --text: #f3f1ec;
+    --muted: #a6aebc;
+    --p1: #3b82f6;
+    --p2: #f5b700;
+    --p3: #e63946;
+    --p4: #a855f7;
+    --p5: #10b981;
+    --accent: #f5b700;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0 !important; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: "Helvetica Neue", Arial, -apple-system, sans-serif;
+    background: #0e1014; color: var(--text);
+    user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  #canvas-container { position: fixed; inset: 0; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  .hud-panel {
+    position: fixed;
+    background: var(--bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 2px solid var(--border-hi);
+    box-shadow: 5px 5px 0px rgba(0, 0, 0, 0.72);
+    z-index: 10;
+  }
+
+  /* Top Left Info Card */
+  #info-panel {
+    top: 14px; left: 14px;
+    width: 344px;
+    padding: 13px 14px;
+  }
+  .title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .proj-title {
+    font-size: 13.5px; font-weight: 900; text-transform: uppercase;
+    letter-spacing: 0.9px; line-height: 1.15;
+  }
+  .proj-sub {
+    font-family: var(--mono); font-size: 9.8px; color: var(--muted);
+    margin-top: 3px; text-transform: uppercase;
+  }
+  .phase-badge {
+    font-family: var(--mono); font-size: 10px; font-weight: 800; text-transform: uppercase;
+    padding: 3px 8px; color: #000; border: 2px solid #000;
+    background: var(--p1); white-space: nowrap;
+  }
+  .date-row {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-top: 10px; padding-top: 9px; border-top: 2px solid var(--border);
+  }
+  #current-date {
+    font-family: var(--mono); font-size: 18px; font-weight: 800;
+    letter-spacing: -0.3px; text-transform: uppercase;
+  }
+  .right-stats { display: flex; align-items: center; gap: 8px; }
+  #pct-badge { font-family: var(--mono); font-size: 13px; color: var(--accent); font-weight: 800; }
+  #phase-desc { font-size: 11px; color: #c7cdd6; margin-top: 6px; line-height: 1.38; }
+
+  /* 5D Budget Readout inside HUD */
+  .budget-card {
+    margin-top: 10px; padding: 9px 10px;
+    background: var(--surface);
+    border: 2px solid var(--accent);
+  }
+  .budget-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .budget-lbl {
+    font-family: var(--mono); font-size: 9.5px; text-transform: uppercase;
+    letter-spacing: 0.7px; color: var(--accent); font-weight: 800;
+  }
+  #budget-pct { font-family: var(--mono); font-size: 11px; font-weight: 800; color: var(--accent); }
+  .budget-nums { display: flex; align-items: baseline; justify-content: space-between; margin-top: 3px; }
+  #budget-earned { font-family: var(--mono); font-size: 18px; font-weight: 800; color: #ffffff; }
+  #budget-total { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .budget-bar {
+    width: 100%; height: 8px;
+    background: #0d0f12; border: 1px solid var(--border); overflow: hidden; margin-top: 6px;
+  }
+  #budget-fill {
+    height: 100%; width: 0%;
+    background: var(--accent);
+    transition: width 0.1s linear;
+  }
+  #btn-drawer {
+    width: 100%; margin-top: 9px;
+    background: var(--text); color: #000000;
+    border: 2px solid #000000;
+    box-shadow: 3px 3px 0px #000000;
+    font-family: var(--mono); font-size: 11px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    padding: 7px 10px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  #btn-drawer:hover { background: var(--accent); color: #000; transform: translate(-1px, -1px); box-shadow: 4px 4px 0px #000; }
+
+  /* Collapsible 4D/5D Schedule & Cost Drawer */
+  #schedule-drawer {
+    position: fixed;
+    top: 14px; right: 14px; bottom: 118px;
+    width: 476px; max-width: calc(100vw - 28px);
+    background: rgba(13, 15, 19, 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 2px solid var(--border-hi);
+    box-shadow: 6px 6px 0px rgba(0, 0, 0, 0.75);
+    z-index: 30;
+    display: flex; flex-direction: column;
+    transform: translateX(calc(100% + 26px));
+    opacity: 0; pointer-events: none;
+    transition: transform 0.18s ease-out, opacity 0.15s ease;
+  }
+  #schedule-drawer.open { transform: translateX(0); opacity: 1; pointer-events: auto; }
+  .drw-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px; border-bottom: 2px solid var(--border-hi);
+    background: var(--surface);
+  }
+  .drw-title { font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.8px; }
+  .drw-sub { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: 2px; }
+  .drw-kpis {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    padding: 10px 14px; border-bottom: 2px solid var(--border);
+  }
+  .drw-kpi {
+    background: var(--surface); border: 1px solid var(--border); padding: 6px 8px;
+  }
+  .drw-kpi-lbl { font-family: var(--mono); font-size: 8.8px; text-transform: uppercase; color: var(--muted); }
+  .drw-kpi-val { font-family: var(--mono); font-size: 12.5px; font-weight: 800; margin-top: 2px; }
+  .drw-filters {
+    display: flex; align-items: center; gap: 5px;
+    padding: 8px 14px; border-bottom: 2px solid var(--border);
+  }
+  .flt-btn { font-family: var(--mono); font-size: 10px; padding: 4px 8px; text-transform: uppercase; }
+  .drw-list {
+    flex: 1; overflow-y: auto; padding: 8px 12px 12px 12px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .drw-list::-webkit-scrollbar { width: 8px; }
+  .drw-list::-webkit-scrollbar-track { background: #0d0f12; }
+  .drw-list::-webkit-scrollbar-thumb { background: var(--border-hi); }
+  .act-row {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 8px 10px; cursor: pointer;
+    transition: background 0.1s ease;
+  }
+  .act-row:hover { background: #262b33; border-color: var(--accent); }
+  .act-row.active { border-left: 4px solid var(--accent); }
+  .act-row.done { border-left: 4px solid #10b981; opacity: 0.82; }
+  .act-row.pending { border-left: 4px solid #525965; }
+  .act-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .act-id { font-size: 9.5px; font-weight: 800; color: var(--accent); font-family: var(--mono); }
+  .act-status {
+    font-family: var(--mono); font-size: 8.8px; font-weight: 800; text-transform: uppercase;
+    padding: 2px 6px; border: 1px solid currentColor;
+  }
+  .act-status.active { background: var(--accent); color: #000; border-color: #000; }
+  .act-status.done { background: #10b981; color: #000; border-color: #000; }
+  .act-status.pending { background: transparent; color: var(--muted); }
+  .act-name { font-size: 11.5px; font-weight: 700; color: var(--text); margin-top: 3px; }
+  .act-meta {
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: var(--mono); font-size: 9.8px; color: var(--muted); margin-top: 4px;
+  }
+  .act-prog-bar {
+    height: 5px; width: 100%; background: #0d0f12; border: 1px solid var(--border); margin-top: 5px;
+  }
+  .act-prog-fill { height: 100%; background: var(--accent); }
+  .act-row.done .act-prog-fill { background: #10b981; }
+  .act-row.active .act-prog-fill { background: var(--accent); }
+
+  .metrics-grid {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;
+    margin-top: 9px; padding-top: 9px; border-top: 2px solid var(--border);
+  }
+  .metric-box {
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 5px 6px; text-align: center;
+  }
+  .metric-val { font-family: var(--mono); font-size: 13px; font-weight: 800; }
+  .metric-lbl { font-family: var(--mono); font-size: 8.4px; color: var(--muted); margin-top: 2px; text-transform: uppercase; }
+
+  .trestle-strip {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px;
+  }
+  .tr-pill {
+    font-family: var(--mono); font-size: 9.5px; font-weight: 800; text-align: center;
+    padding: 3px 2px; background: var(--surface); color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .tr-pill.adv { background: var(--accent); color: #000; border-color: #000; }
+  .tr-pill.ret { background: #38bdf8; color: #000; border-color: #000; }
+  .tr-pill.done { background: #10b981; color: #000; border-color: #000; }
+
+  #bennett-alert {
+    display: none; margin-top: 8px; padding: 6px 8px;
+    font-family: var(--mono); font-size: 10px; font-weight: 800; text-transform: uppercase;
+    background: var(--accent); border: 2px solid #000; color: #000;
+  }
+
+  /* Top Right Controls */
+  #cam-panel {
+    top: 14px; right: 14px;
+    padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 7px;
+    max-width: 276px;
+  }
+  .panel-hdr {
+    font-family: var(--mono); font-size: 9.5px; text-transform: uppercase;
+    letter-spacing: 0.9px; color: var(--accent); font-weight: 800;
+  }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 4px; }
+  button {
+    font-family: var(--mono); cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text); font-size: 10.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.3px;
+    padding: 5px 8px;
+    transition: background 0.1s ease, color 0.1s ease;
+  }
+  button:hover { background: #2c313a; border-color: var(--border-hi); }
+  button.active { background: var(--accent); color: #000000; border-color: #000000; }
+
+  /* Compact Legend */
+  #legend-panel {
+    bottom: 118px; right: 14px;
+    padding: 8px 11px; font-family: var(--mono); font-size: 9.8px;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .leg-item { display: flex; align-items: center; gap: 7px; color: #d1d5db; }
+  .leg-dot { width: 10px; height: 10px; border: 1px solid #000; flex-shrink: 0; }
+
+  /* Bottom Timeline */
+  #timeline-panel {
+    bottom: 14px; left: 14px; right: 14px;
+    padding: 11px 16px;
+    background: var(--bg-strong);
+  }
+  .tl-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 9px;
+  }
+  .tl-controls { display: flex; align-items: center; gap: 6px; }
+  #btn-play {
+    min-width: 92px; background: var(--accent); color: #000000;
+    border: 2px solid #000000; box-shadow: 2px 2px 0px #000; font-weight: 900;
+  }
+  #btn-play:hover { filter: brightness(1.06); }
+  .phase-jumps { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .pj-btn { font-size: 10px; padding: 4px 8px; }
+  .pj-btn.p1.active { background: var(--p1); border-color: #000; color: #fff; }
+  .pj-btn.p2.active { background: var(--p2); border-color: #000; color: #000; }
+  .pj-btn.p3.active { background: var(--p3); border-color: #000; color: #fff; }
+  .pj-btn.p4.active { background: var(--p4); border-color: #000; color: #fff; }
+  .pj-btn.p5.active { background: var(--p5); border-color: #000; color: #000; }
+
+  .slider-wrap { position: relative; padding: 6px 0 18px 0; }
+  .phase-bar {
+    position: absolute; left: 0; right: 0; top: 9px; height: 10px;
+    border: 1px solid var(--border-hi); overflow: hidden; display: flex;
+    pointer-events: none;
+  }
+  .phase-bar div { height: 100%; opacity: 0.9; }
+  #timeline-slider {
+    position: relative; width: 100%; appearance: none; -webkit-appearance: none;
+    background: transparent; height: 18px; cursor: pointer; z-index: 2;
+  }
+  #timeline-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 14px; height: 22px;
+    background: #ffffff; border: 2px solid #000000;
+    box-shadow: 2px 2px 0px #000000;
+  }
+  #timeline-slider::-moz-range-thumb {
+    width: 14px; height: 22px;
+    background: #ffffff; border: 2px solid #000000;
+  }
+  .tl-ticks {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: 9.5px; color: var(--muted); pointer-events: none;
+  }
+  .bennett-tick {
+    position: absolute; top: 1px; width: 2px; height: 24px;
+    background: var(--accent); pointer-events: none; z-index: 1;
+  }
+  .bennett-tick::after {
+    content: "BENNETT B2020"; position: absolute; top: -13px; left: -34px;
+    font-family: var(--mono); font-size: 8.5px; font-weight: 800; color: var(--accent); white-space: nowrap;
+  }
+
+  /* 3D Floating Labels — Brutalist Tag Style */
+  #labels-layer { position: fixed; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
+  .lbl-3d {
+    position: absolute; transform: translate(-50%, -50%);
+    font-family: var(--mono); font-size: 9.5px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.4px;
+    padding: 2px 6px;
+    background: rgba(13, 15, 18, 0.68);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    border: 1px solid rgba(216, 211, 200, 0.75);
+    box-shadow: 2px 2px 0px rgba(0, 0, 0, 0.65);
+    color: #f3f1ec; white-space: nowrap;
+  }
+  .lbl-3d.geo { background: rgba(30, 42, 30, 0.72); border-color: #96ab57; color: #dce8b8; }
+  .lbl-3d.water { background: rgba(14, 36, 48, 0.72); border-color: #38bdf8; color: #bae6fd; }
+  .lbl-3d.tr { font-size: 8.8px; padding: 1px 5px; background: rgba(245, 183, 0, 0.9); border-color: #000; color: #000; }
+  .lbl-3d.road { background: rgba(27, 30, 35, 0.72); color: var(--accent); border-color: var(--accent); font-size: 8.5px; }
+
+  /* Mobile Action Bar (hidden on desktop) */
+  .mobile-actions { display: none; gap: 5px; margin-top: 7px; }
+  .mobile-actions button { flex: 1; padding: 6px 6px; font-size: 10px; }
+
+  /* ================= RESPONSIVE MOBILE & TABLET ================= */
+  @media (max-width: 820px) {
+    #info-panel {
+      top: 8px; left: 8px; right: 8px; width: auto;
+      padding: 9px 10px;
+      box-shadow: 3px 3px 0px rgba(0,0,0,0.7);
+    }
+    .proj-title { font-size: 11.5px; }
+    .proj-sub { display: none; }
+    .date-row { margin-top: 6px; padding-top: 6px; }
+    #current-date { font-size: 14px; }
+    .budget-card { margin-top: 6px; padding: 6px 8px; }
+    #budget-earned { font-size: 14.5px; }
+    #btn-drawer { display: none; }
+    .mobile-actions { display: flex; }
+
+    /* Collapsible details on mobile so 3D viewport stays wide open */
+    #info-body { display: none; }
+    #info-panel.expanded #info-body { display: block; }
+
+    /* Camera panel becomes a clean dropdown below top bar on mobile */
+    #cam-panel {
+      display: none;
+      top: auto; bottom: 112px; left: 8px; right: 8px; max-width: none;
+      z-index: 22; padding: 9px 10px;
+    }
+    #cam-panel.mobile-open { display: flex; }
+    #legend-panel { display: none; }
+
+    /* Bottom Timeline compact + scrollable phase pills */
+    #timeline-panel {
+      bottom: 8px; left: 8px; right: 8px;
+      padding: 8px 10px;
+      box-shadow: 3px 3px 0px rgba(0,0,0,0.7);
+    }
+    .tl-top { gap: 6px; margin-bottom: 5px; }
+    .tl-controls { gap: 4px; }
+    .tl-controls button { padding: 5px 7px; font-size: 10px; }
+    #btn-play { min-width: 72px; }
+    .spd-btn[data-spd="4"] { display: none; }
+    .phase-jumps {
+      width: 100%; flex-wrap: nowrap; overflow-x: auto;
+      -webkit-overflow-scrolling: touch; padding-bottom: 2px;
+    }
+    .phase-jumps::-webkit-scrollbar { display: none; }
+    .pj-btn { flex-shrink: 0; font-size: 9.5px; padding: 4px 7px; }
+    .tl-ticks span:nth-child(even) { display: none; }
+    .bennett-tick::after { display: none; }
+    #timeline-slider::-webkit-slider-thumb { width: 18px; height: 24px; }
+
+    /* Full-screen drawer on mobile */
+    #schedule-drawer {
+      top: 8px; left: 8px; right: 8px; bottom: 8px;
+      width: auto; max-width: none; z-index: 40;
+    }
+    .drw-kpis { padding: 8px 10px; gap: 4px; }
+    .drw-kpi-val { font-size: 11px; }
+    .drw-filters { flex-wrap: wrap; padding: 6px 10px; }
+    .lbl-3d { font-size: 8px; padding: 1px 4px; }
+  }
+
+  #offline-msg {
+    display: none; position: fixed; inset: 0; z-index: 999;
+    background: #0e1014; color: #f3f1ec; align-items: center; justify-content: center;
+    flex-direction: column; gap: 10px; text-align: center; padding: 24px;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div id="labels-layer"></div>
+
+<!-- Top Left HUD -->
+<div id="info-panel" class="hud-panel">
+  <div class="title-row">
+    <div>
+      <div class="proj-title">BR 3-437 SR 54 — 4D/5D Simulator</div>
+      <div class="proj-sub">Fenwick Island Bridge · DelDOT Contract T202007303</div>
+    </div>
+    <div id="phase-badge" class="phase-badge">Phase 1</div>
+  </div>
+  <div class="date-row">
+    <div id="current-date">03 Nov 2025</div>
+    <div class="right-stats">
+      <span id="pct-badge">0.0%</span>
+    </div>
+  </div>
+  <div class="budget-card">
+    <div class="budget-top">
+      <span class="budget-lbl">Projected Earned Value</span>
+      <span id="budget-pct">0.0%</span>
+    </div>
+    <div class="budget-nums">
+      <span id="budget-earned">$0.00M</span>
+      <span id="budget-total">of $49.29M</span>
+    </div>
+    <div class="budget-bar"><div id="budget-fill"></div></div>
+  </div>
+
+  <div id="info-body">
+    <div id="phase-desc">Loading schedule...</div>
+
+    <div class="metrics-grid">
+      <div class="metric-box">
+        <div id="m-demo" class="metric-val">0 / 11</div>
+        <div class="metric-lbl">Old Piers Demo</div>
+      </div>
+      <div class="metric-box">
+        <div id="m-piers" class="metric-val">0 / 5</div>
+        <div class="metric-lbl">New Piers</div>
+      </div>
+      <div class="metric-box">
+        <div id="m-spans" class="metric-val">0 / 12</div>
+        <div class="metric-lbl">New Spans</div>
+      </div>
+    </div>
+
+    <div class="trestle-strip">
+      <div id="tr-nw" class="tr-pill">NW</div>
+      <div id="tr-ne" class="tr-pill">NE</div>
+      <div id="tr-sw" class="tr-pill">SW</div>
+      <div id="tr-se" class="tr-pill">SE</div>
+    </div>
+
+    <div id="bennett-alert">🚧 Activity B2020: Bennett Ave Full-Depth Realignment (Nov 4–12, 2026)</div>
+  </div>
+
+  <div class="mobile-actions">
+    <button id="m-btn-info">Details ▾</button>
+    <button id="m-btn-cams">Views</button>
+    <button id="m-btn-drawer" style="background:var(--accent);color:#000;border-color:#000;">📋 4D Cost</button>
+  </div>
+
+  <button id="btn-drawer">
+    <span>📋 4D Schedule &amp; Cost Breakdown</span>
+    <span id="btn-drawer-arrow">Open ▸</span>
+  </button>
+</div>
+
+<!-- Collapsible 4D/5D Schedule & Cost Drawer (hidden by default) -->
+<div id="schedule-drawer">
+  <div class="drw-header">
+    <div>
+      <div class="drw-title">4D Schedule &amp; Cost Tracker (Update 4)</div>
+      <div class="drw-sub">Click any activity to jump the 3D simulation to that date</div>
+    </div>
+    <button id="btn-drawer-close">✕ Close</button>
+  </div>
+  <div class="drw-kpis">
+    <div class="drw-kpi">
+      <div class="drw-kpi-lbl">Contract Award</div>
+      <div class="drw-kpi-val">$49,285,506</div>
+    </div>
+    <div class="drw-kpi">
+      <div class="drw-kpi-lbl">Earned to Date</div>
+      <div id="drw-earned" class="drw-kpi-val" style="color:#6ee7b7">$0</div>
+    </div>
+    <div class="drw-kpi">
+      <div class="drw-kpi-lbl">Remaining</div>
+      <div id="drw-rem" class="drw-kpi-val" style="color:#fcd34d">$49,285,506</div>
+    </div>
+  </div>
+  <div class="drw-filters">
+    <button class="flt-btn active" data-flt="all">All (<span id="cnt-all">26</span>)</button>
+    <button class="flt-btn" data-flt="active">In Progress (<span id="cnt-act">0</span>)</button>
+    <button class="flt-btn" data-flt="done">Completed (<span id="cnt-done">0</span>)</button>
+    <button class="flt-btn" data-flt="pending">Upcoming (<span id="cnt-pend">0</span>)</button>
+  </div>
+  <div id="drw-list" class="drw-list"></div>
+</div>
+
+<!-- Top Right Controls -->
+<div id="cam-panel" class="hud-panel">
+  <div class="panel-hdr">Camera Views</div>
+  <div class="btn-row">
+    <button data-cam="iso" class="active">Isometric</button>
+    <button data-cam="aerial">Aerial</button>
+    <button data-cam="section">Cross-Section</button>
+    <button data-cam="north">North / Catch 54</button>
+    <button data-cam="south">South / Harpoon</button>
+    <button data-cam="trestle">Trestles</button>
+    <button data-cam="westApp">West Approach</button>
+    <button data-cam="eastApp">East Approach</button>
+  </div>
+  <div class="panel-hdr" style="margin-top:2px;">Display Layers</div>
+  <div class="btn-row">
+    <button id="tgl-labels" class="active">Labels</button>
+    <button id="tgl-cars" class="active">Traffic</button>
+    <button id="tgl-axes">Axes</button>
+  </div>
+</div>
+
+<!-- Legend -->
+<div id="legend-panel" class="hud-panel">
+  <div class="leg-item"><span class="leg-dot" style="background:#9a9588"></span>Existing Bridge (11 piers, 39'-6")</div>
+  <div class="leg-item"><span class="leg-dot" style="background:#d8dde3"></span>Proposed Bridge (5 piers, 59'-2", lighting &amp; channel lights)</div>
+  <div class="leg-item"><span class="leg-dot" style="background:#b45309"></span>Work Trestles NW, NE, SW, SE (never join at center)</div>
+  <div class="leg-item"><span class="leg-dot" style="background:#f97316"></span>Temporary Barriers &amp; Sidewalks (5'-0")</div>
+</div>
+
+<!-- Bottom Timeline -->
+<div id="timeline-panel" class="hud-panel">
+  <div class="tl-top">
+    <div class="tl-controls">
+      <button id="btn-play">▶ Play</button>
+      <button id="btn-reset">↺ Reset</button>
+      <button class="spd-btn" data-spd="0.25">0.25×</button>
+      <button class="spd-btn active" data-spd="0.5">0.5×</button>
+      <button class="spd-btn" data-spd="1">1×</button>
+      <button class="spd-btn" data-spd="2">2×</button>
+      <button class="spd-btn" data-spd="4">4×</button>
+    </div>
+    <div class="phase-jumps">
+      <button class="pj-btn p1" data-jump="2025-11-03">Phase 1</button>
+      <button class="pj-btn p2" data-jump="2026-10-01">Phase 2 (North)</button>
+      <button class="pj-btn p2" data-jump="2026-12-22">Peak Trestles</button>
+      <button class="pj-btn p3" data-jump="2027-10-01">Phase 3 (South)</button>
+      <button class="pj-btn p4" data-jump="2028-05-22">Phase 4</button>
+      <button class="pj-btn p5" data-jump="2028-06-29">Phase 5 Final</button>
+    </div>
+  </div>
+  <div class="slider-wrap">
+    <div id="phase-bar" class="phase-bar"></div>
+    <div id="bennett-tick" class="bennett-tick"></div>
+    <input type="range" id="timeline-slider" min="0" max="1000" value="0" step="0.5">
+    <div class="tl-ticks">
+      <span>Nov 2025</span>
+      <span>May 2026</span>
+      <span>Oct 2026</span>
+      <span>Apr 2027</span>
+      <span>Oct 2027</span>
+      <span>Mar 2028</span>
+      <span>Jun 2028</span>
+    </div>
+  </div>
+</div>
+
+<div id="offline-msg">
+  <h2>Unable to Load Three.js</h2>
+  <p>Please check your internet connection to load the 3D library from CDN.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+if (typeof THREE === 'undefined') {
+  document.getElementById('offline-msg').style.display = 'flex';
+  throw new Error('Three.js failed to load');
+}
+
+/* =====================================================================
+ *  1. SCHEDULE CONSTANTS (DelDOT T202007303 — Update 4 / Baseline)
+ * ===================================================================== */
+const T_START = Date.UTC(2025, 10, 3);
+const T_END   = Date.UTC(2028, 5, 30);
+const T_SPAN  = T_END - T_START;
+const d = (y, m, day) => Date.UTC(y, m - 1, day);
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const prog = (t, t0, t1) => clamp((t - t0) / Math.max(1, t1 - t0));
+
+const PHASES = [
+  { id: 1, name: 'Phase 1', color: '#3b82f6', start: d(2025,11,3),  end: d(2026,9,30),
+    desc: 'MOT setup, demo existing south sidewalk & parapet (5\'-6"), install temporary south sidewalk (5\'-0") & approach boardwalks. 2-lane traffic maintained.' },
+  { id: 2, name: 'Phase 2 (North)', color: '#f59e0b', start: d(2026,10,1), end: d(2027,9,30),
+    desc: 'Traffic shifted south on existing bridge. NW & NE trestles advance without meeting, demo north half (11 piers), build 5 north piers, north deck & Bennett Ave.' },
+  { id: 3, name: 'Phase 3 (South)', color: '#ef4444', start: d(2027,10,1), end: d(2028,5,21),
+    desc: 'Traffic shifted to new north half. SW & SE trestles advance without meeting, demo remainder of old bridge, build south half & Dukes Rd intersection.' },
+  { id: 4, name: 'Phase 4', color: '#a855f7', start: d(2028,5,22), end: d(2028,6,14),
+    desc: 'Traffic shifted south via drums on completed deck. Remove temporary north sidewalk and construct permanent north sidewalk (5\'-9").' },
+  { id: 5, name: 'Phase 5', color: '#10b981', start: d(2028,6,15), end: d(2028,6,30),
+    desc: 'Install PPC Deck Overlay (north & south), silane sealer, final mill & overlay on Lighthouse Rd, permanent striping, and final traffic signals.' }
+];
+
+// Master 4D/5D Schedule & Cost Breakdown (Contract Award = $49,285,505.80)
+const CONTRACT_TOTAL = 49285505.80;
+const SCHEDULE_ITEMS = [
+  { id: 'PS1000–RA1050', name: 'Submittals, Permits & Engineering Prep', phase: 1, s: d(2025,11,3),  e: d(2026,10,13), cost: 1850000.00 },
+  { id: 'UR1040–UR1230', name: 'Phase 1 Utility Relocations (Artesian, DPL, DEC, Gas)', phase: 1, s: d(2025,11,3),  e: d(2026,8,22),  cost: 1450000.00 },
+  { id: 'MPT1000–1020',  name: 'Phase 1 MOT, Drainage Swales & Temp Barriers', phase: 1, s: d(2025,11,3),  e: d(2026,6,12),  cost: 1150000.00 },
+  { id: 'MPT1022–1034',  name: 'South Sidewalk Demo & Temp Sidewalk / Boardwalks', phase: 1, s: d(2026,2,26),  e: d(2026,5,22),  cost: 1250000.00 },
+  { id: 'F1000–F1120',   name: 'Structural Fabrication (Piles, Bulb Tees, Caps, Trestle)', phase: 1, s: d(2026,3,18),  e: d(2026,9,13),  cost: 4200000.00 },
+  { id: 'MPT2100–IW1010',name: 'Phase 2 MOT, Crane Mob & NE Wetland Access Road', phase: 2, s: d(2026,10,1),  e: d(2026,10,22), cost: 1350000.00 },
+  { id: 'A1000–A1310',   name: 'North Work Trestles NW & NE (Advance & Retreat)', phase: 2, s: d(2026,10,22), e: d(2027,4,7),   cost: 2850000.00 },
+  { id: 'DEM1030–1250',  name: 'Phase 2 Demolition — North Half (11 Existing Piers)', phase: 2, s: d(2026,10,19), e: d(2027,4,14),  cost: 2350000.00 },
+  { id: 'ES1000–ES1100', name: 'Phase 2 East Approach Roadway, Guardrail & Swales', phase: 2, s: d(2026,10,12), e: d(2026,12,4),  cost: 1050000.00 },
+  { id: 'B1000–B2010',   name: 'Phase 2.1–2.2 West Approach & WB SR 54 Widening', phase: 2, s: d(2026,10,12), e: d(2026,11,3),  cost: 820000.00 },
+  { id: 'B2020',         name: 'Full-Depth Realignment — Bennett Ave', phase: 2, s: d(2026,11,4),  e: d(2026,11,12), cost: 560000.00 },
+  { id: 'B2030–B3030',   name: 'Shared Use Path, Signals & Parking Lot Entrances', phase: 2, s: d(2026,11,13), e: d(2027,1,15),  cost: 980000.00 },
+  { id: 'SB-1-P1–A2 (N)',name: 'Phase 2 Substructure — 5 North Piers & Abutments', phase: 2, s: d(2026,11,9),  e: d(2027,5,3),   cost: 4250000.00 },
+  { id: 'SS1080',        name: 'Span 2 (N) — Set Deck Bulb Tees & Pour Diaphragms', phase: 2, s: d(2027,1,13),  e: d(2027,1,21),  cost: 560000.00 },
+  { id: 'SS1090',        name: 'Span 3 (N) — Set Deck Bulb Tees & Pour Diaphragms', phase: 2, s: d(2027,1,28),  e: d(2027,2,5),   cost: 560000.00 },
+  { id: 'SS1100',        name: 'Span 4 (N) — Set Deck Bulb Tees & Pour Diaphragms', phase: 2, s: d(2027,2,25),  e: d(2027,3,5),   cost: 560000.00 },
+  { id: 'SS1070',        name: 'Span 1 (N) — Set Deck Bulb Tees & Pour Diaphragms', phase: 2, s: d(2027,3,2),   e: d(2027,3,10),  cost: 560000.00 },
+  { id: 'SS1110',        name: 'Span 5 (N) — Set Deck Bulb Tees & Pour Diaphragms', phase: 2, s: d(2027,3,23),  e: d(2027,3,30),  cost: 560000.00 },
+  { id: 'SS1120',        name: 'Span 6 (N) — Set Deck Bulb Tees & Pour Diaphragms', phase: 2, s: d(2027,5,4),   e: d(2027,5,12),  cost: 560000.00 },
+  { id: 'SS1050–1060',   name: 'Phase 2 North Barriers, Approach Slabs & Handrail', phase: 2, s: d(2027,4,15),  e: d(2027,5,28),  cost: 580000.00 },
+  { id: 'RW1000–MPT2010',name: 'NW Soldier Pile Retaining Wall & North Temp Sidewalk', phase: 2, s: d(2027,3,11),  e: d(2027,5,12),  cost: 1200000.00 },
+  { id: 'UR1115–UR1170', name: 'Phase 2 Bridge Conduits & Utility Relocations', phase: 2, s: d(2027,3,30),  e: d(2027,9,26),  cost: 1100000.00 },
+  { id: 'MPT2020–IW2050',name: 'Phase 3 Traffic Shift to North Deck & South Crane Mob', phase: 3, s: d(2027,10,1),  e: d(2027,10,11), cost: 820000.00 },
+  { id: 'A1320–A1630',   name: 'South Work Trestles SW & SE (Advance & Retreat)', phase: 3, s: d(2027,10,12), e: d(2028,3,30),  cost: 2750000.00 },
+  { id: 'DEM1290–1510',  name: 'Phase 3 Demolition — Remaining South Existing Bridge', phase: 3, s: d(2027,10,7),  e: d(2028,1,24),  cost: 2180000.00 },
+  { id: 'SB-1-P5–A2 (S)',name: 'Phase 3 Substructure — 5 South Piers & Abutments', phase: 3, s: d(2027,10,25), e: d(2028,4,17),  cost: 4100000.00 },
+  { id: 'SS2160',        name: 'Span 3 (S) — Set Deck Bulb Tees & Pour Diaphragms', phase: 3, s: d(2028,2,1),   e: d(2028,2,7),   cost: 575000.00 },
+  { id: 'SS2170',        name: 'Span 4 (S) — Set Deck Bulb Tees & Pour Diaphragms', phase: 3, s: d(2028,2,25),  e: d(2028,3,2),   cost: 575000.00 },
+  { id: 'SS2150',        name: 'Span 2 (S) — Set Deck Bulb Tees & Pour Diaphragms', phase: 3, s: d(2028,3,16),  e: d(2028,3,22),  cost: 575000.00 },
+  { id: 'SS2180',        name: 'Span 5 (S) — Set Deck Bulb Tees & Pour Diaphragms', phase: 3, s: d(2028,3,16),  e: d(2028,3,24),  cost: 575000.00 },
+  { id: 'SS2140',        name: 'Span 1 (S) — Set Deck Bulb Tees & Pour Diaphragms', phase: 3, s: d(2028,4,18),  e: d(2028,4,25),  cost: 575000.00 },
+  { id: 'SS2190',        name: 'Span 6 (S) — Set Deck Bulb Tees & Pour Diaphragms', phase: 3, s: d(2028,4,18),  e: d(2028,4,27),  cost: 575000.00 },
+  { id: 'SS2100–2410',   name: 'Phase 3 South Barriers, Approach Slabs, Handrail & Sealer', phase: 3, s: d(2028,4,26), e: d(2028,6,13), cost: 600000.00 },
+  { id: 'ES2000–WS2100', name: 'Phase 3 South Approaches, Sewer FM & SE Toe Wall', phase: 3, s: d(2027,10,7),  e: d(2028,5,18),  cost: 1350000.00 },
+  { id: 'DR2000–DR2050', name: 'Dukes Rd Intersection (Concrete Island, Ramps, Signals)', phase: 3, s: d(2027,10,20), e: d(2028,5,16),  cost: 500000.00 },
+  { id: 'SS2300–SS2330', name: 'Phase 4 Traffic Shift & Permanent North Sidewalk', phase: 4, s: d(2028,5,22),  e: d(2028,6,14),  cost: 920000.00 },
+  { id: 'SS3000–SS3080', name: 'Phase 5 PPC Deck Overlay (N & S) & Silane Sealer', phase: 5, s: d(2028,6,14),  e: d(2028,6,26),  cost: 1240000.00 },
+  { id: 'SS3040–M1060',  name: 'Final Mill & Overlay Lighthouse Rd, Striping & Closeout', phase: 5, s: d(2028,6,27),  e: d(2028,6,30),  cost: 1025505.80 }
+];
+
+const phaseBar = document.getElementById('phase-bar');
+PHASES.forEach(p => {
+  const seg = document.createElement('div');
+  seg.style.width = (((p.end - p.start) / T_SPAN) * 100).toFixed(2) + '%';
+  seg.style.background = p.color;
+  phaseBar.appendChild(seg);
+});
+document.getElementById('bennett-tick').style.left = (((d(2026,11,4) - T_START) / T_SPAN) * 100).toFixed(2) + '%';
+
+/* =====================================================================
+ *  2. SCENE, RENDERER, TONE MAPPING & ATMOSPHERE
+ * ===================================================================== */
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e1014); // Stark brutalist obsidian studio backdrop
+
+const isMobileInit = window.innerWidth < 820;
+const camera = new THREE.PerspectiveCamera(isMobileInit ? 48 : 40, window.innerWidth / window.innerHeight, 0.5, 520);
+camera.position.set(isMobileInit ? -78 : -56, isMobileInit ? 56 : 42, isMobileInit ? 94 : 66);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.02;
+renderer.outputEncoding = THREE.sRGBEncoding;
+container.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.065;
+controls.maxPolarAngle = Math.PI * 0.485;
+controls.minDistance = 12;
+controls.maxDistance = 185;
+controls.target.set(0, 2.5, 2);
+
+// Sculptural Brutalist Architectural Lighting (stark contrast, deep carved shadows)
+const hemi = new THREE.HemisphereLight(0xd8e0ea, 0x222629, 0.34);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xf8efe2, 1.80);
+sun.position.set(64, 50, 46);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.camera.left = -122;
+sun.shadow.camera.right = 122;
+sun.shadow.camera.top = 74;
+sun.shadow.camera.bottom = -74;
+sun.shadow.camera.near = 15;
+sun.shadow.camera.far = 260;
+sun.shadow.bias = -0.00035;
+sun.shadow.normalBias = 0.03;
+scene.add(sun);
+
+const rimLight = new THREE.DirectionalLight(0x8aa4be, 0.24);
+rimLight.position.set(-75, 28, -55);
+scene.add(rimLight);
+
+const axesHelper = new THREE.AxesHelper(30);
+axesHelper.position.set(0, 5.4, 0);
+axesHelper.visible = false;
+scene.add(axesHelper);
+
+/* =====================================================================
+ *  3. DIMENSIONS & MATERIALS
+ * ===================================================================== */
+const L = 72;
+const DECK_Y = 4.9;
+const BED_Y = -4.2;
+const FT = 0.19;
+
+const EX_N = -39.5 * FT / 2;
+const EX_S = +39.5 * FT / 2;
+const EX_DEMO_N_CUT = EX_N + 12.167 * FT;
+const EX_SOUTH_SW_W = 5.0 * FT;
+const EX_SW_DEMO_S  = EX_S - 5.5 * FT;
+
+const NW_N = EX_N - 15.98 * FT;
+const NW_S = EX_S + 3.69 * FT;
+const NW_JOINT = NW_N + 26.56 * FT;
+const BARRIER_W = 1.125 * FT;
+const TMP_SW_W = 5.0 * FT;
+
+function mat(color, flat = true, opts = {}) {
+  return new THREE.MeshStandardMaterial({ color, flatShading: flat, roughness: 0.82, metalness: 0.06, ...opts });
+}
+const M = {
+  oldConcrete: mat(0x7c7669, true, { roughness: 0.94 }),
+  oldDeck:     mat(0x4a5058, true, { roughness: 0.92 }),
+  oldPile:     mat(0x5f5a4f, true, { roughness: 0.96 }),
+  oldPileWet:  mat(0x3a4337, true, { roughness: 0.72 }),
+  newConcrete: mat(0xd8d3c9, true, { roughness: 0.78 }),
+  newDeck:     mat(0x323942, true, { roughness: 0.88 }),
+  newOverlay:  mat(0x232830, true, { roughness: 0.85 }),
+  girder:      mat(0xc5bfb4, true, { roughness: 0.76 }),
+  bearing:     mat(0x181c22, true, { roughness: 0.65 }),
+  fender:      mat(0x523828, true, { roughness: 0.9 }),
+  trestleDeck: mat(0xa85518, true, { roughness: 0.82 }),
+  trestleSteel:mat(0x38424f, true, { metalness: 0.42, roughness: 0.55 }),
+  trestleRail: mat(0xf5b700, true, { roughness: 0.5 }),
+  barrierConc: mat(0xdcd8d0, true, { roughness: 0.78 }),
+  barrierTemp: mat(0xe85d1a, true, { roughness: 0.55 }),
+  tempSW:      mat(0xc96b16, true, { roughness: 0.82 }),
+  permSW:      mat(0xd5d0c7, true, { roughness: 0.82 }),
+  railing:     mat(0x272f3a, true, { metalness: 0.55, roughness: 0.42 }),
+  lampPost:    mat(0x181d24, true, { metalness: 0.6, roughness: 0.42 }),
+  lampGlow:    mat(0xfef08a, false, { emissive: 0xfde047, emissiveIntensity: 1.05, roughness: 0.2 }),
+  chanGreen:   mat(0x22c55e, false, { emissive: 0x16a34a, emissiveIntensity: 1.2 }),
+  chanRed:     mat(0xef4444, false, { emissive: 0xdc2626, emissiveIntensity: 1.2 }),
+  steel:       mat(0x536070, true, { metalness: 0.45, roughness: 0.48 }),
+  land:        mat(0x889e4e, true, { roughness: 0.94 }),
+  landBright:  mat(0x96ab57, true, { roughness: 0.92 }),
+  wetland:     mat(0x748543, true, { roughness: 0.96 }),
+  marshMud:    mat(0x7c6045, true, { roughness: 0.96 }),
+  sand:        mat(0xc7a977, true, { roughness: 0.92 }),
+  riprap:      mat(0x63686f, true, { roughness: 0.96 }),
+  asphalt:     mat(0x292f38, true, { roughness: 0.9 }),
+  asphaltLot:  mat(0x3a414c, true, { roughness: 0.88 }),
+  asphaltNew:  mat(0x1e232a, true, { roughness: 0.84 }),
+  gravel:      mat(0xa89b87, true, { roughness: 0.96 }),
+  earthwork:   mat(0xb56a3f, true, { roughness: 0.94 }),
+  swale:       mat(0x587836, true, { roughness: 0.94 }),
+  sharedPath:  mat(0x8e959e, true, { roughness: 0.86 }),
+  curb:        mat(0xc4bfb6, true, { roughness: 0.84 }),
+  yellowLine:  mat(0xf5c423, false, { roughness: 0.5 }),
+  whiteLine:   mat(0xf1f5f9, false, { roughness: 0.5 }),
+  dockWood:    mat(0x8a5f3c, true, { roughness: 0.88 }),
+  dockPile:    mat(0x4c3624, true, { roughness: 0.94 }),
+  roofCatch:   mat(0x285673, true, { roughness: 0.74 }),
+  roofHarpoon: mat(0xc9352b, true, { roughness: 0.74 }),
+  roofCoral:   mat(0xd94b43, true, { roughness: 0.76 }),
+  roofBlue:    mat(0x2355b8, true, { roughness: 0.74 }),
+  roofGray:    mat(0x7c8694, true, { roughness: 0.8 }),
+  roofTeal:    mat(0x13635c, true, { roughness: 0.76 }),
+  roofSlate:   mat(0x374151, true, { roughness: 0.8 }),
+  roofSand:    mat(0x854922, true, { roughness: 0.82 }),
+  wallWhite:   mat(0xe6e0d4, true, { roughness: 0.86 }),
+  wallCream:   mat(0xd8ccb4, true, { roughness: 0.86 }),
+  wallBlue:    mat(0xb2c6d4, true, { roughness: 0.86 }),
+  windowGlass: mat(0x38bdf8, false, { metalness: 0.3, roughness: 0.15, emissive: 0x0c4a6e, emissiveIntensity: 0.35 }),
+  tree1:       mat(0x1f3f1f, true, { roughness: 0.92 }),
+  tree2:       mat(0x2c5627, true, { roughness: 0.92 }),
+  tree3:       mat(0x3d6e30, true, { roughness: 0.92 }),
+  trunk:       mat(0x4b3222, true, { roughness: 0.96 }),
+  crane:       mat(0xd62828, true, { metalness: 0.22, roughness: 0.45 }),
+  truckYellow: mat(0xeab308, true, { metalness: 0.18, roughness: 0.48 }),
+  craneDark:   mat(0x1c2026, true, { metalness: 0.35, roughness: 0.6 }),
+  boatWhite:   mat(0xf8fafc, true, { roughness: 0.35 }),
+  boatBlue:    mat(0x1d4ed8, true, { roughness: 0.4 }),
+  boatRed:     mat(0xb91c1c, true, { roughness: 0.4 })
+};
+
+function box(w, h, d_, material, x = 0, y = 0, z = 0, shadow = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d_), material);
+  m.position.set(x, y, z);
+  m.castShadow = shadow;
+  m.receiveShadow = true;
+  return m;
+}
+function cyl(rt, rb, h, seg, material, x = 0, y = 0, z = 0, shadow = true) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), material);
+  m.position.set(x, y, z);
+  m.castShadow = shadow;
+  m.receiveShadow = true;
+  return m;
+}
+const GROUND_Y = 4.20;
+const ROAD_Y   = 4.36;
+
+function extrudePoly(pts, depth, material, yBottom, shadow = true) {
+  const shape = new THREE.Shape();
+  pts.forEach(([px, pz], idx) => {
+    if (idx === 0) shape.moveTo(px, -pz);
+    else shape.lineTo(px, -pz);
+  });
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.position.y = yBottom;
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/* =====================================================================
+ *  4. DETAILED COASTAL TERRAIN, CANALS, STREETS & PARKING LOTS
+ *  (Based on Google Earth / Maps aerial layout of Fenwick Island)
+ * ===================================================================== */
+const envGroup = new THREE.Group();
+scene.add(envGroup);
+
+// --- BRUTALIST ARCHITECTURAL PLINTH & TECHNICAL DRAFTING GRID ---
+const plinth = box(226, 4.4, 120, mat(0x1b1e23, true, { roughness: 0.96 }), 1, BED_Y - 2.2, 2, false);
+envGroup.add(plinth);
+// Stepped raw concrete architectural trim & crisp wireframe edges around the plinth
+const plinthTrim = box(228, 0.65, 122, mat(0x3a3f47, true, { roughness: 0.92 }), 1, BED_Y - 4.4, 2, false);
+envGroup.add(plinthTrim);
+const plinthEdges = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(226.2, 4.4, 120.2)),
+  new THREE.LineBasicMaterial({ color: 0x6b7280, transparent: true, opacity: 0.55 })
+);
+plinthEdges.position.set(1, BED_Y - 2.2, 2);
+envGroup.add(plinthEdges);
+
+// Subtle technical drafting grid underneath the diorama
+const draftGrid = new THREE.GridHelper(340, 34, 0x2a303a, 0x191d24);
+draftGrid.position.set(1, BED_Y - 4.75, 2);
+envGroup.add(draftGrid);
+
+// Cropped Sea bed
+const bedGeo = new THREE.PlaneGeometry(226, 120, 24, 16);
+bedGeo.rotateX(-Math.PI / 2);
+const bPos = bedGeo.attributes.position.array;
+for (let i = 0; i < bPos.length; i += 3) {
+  bPos[i + 1] = BED_Y + Math.sin(bPos[i] * 0.08) * 0.25 + Math.cos(bPos[i + 2] * 0.08) * 0.2;
+}
+bedGeo.computeVertexNormals();
+const bed = new THREE.Mesh(bedGeo, mat(0x0f2a38, true, { roughness: 1 }));
+bed.position.set(1, 0, 2);
+bed.receiveShadow = true;
+envGroup.add(bed);
+
+// Cropped Water Volume ("The Ditch" — rich deep teal-navy with crisp faceted ripples)
+const waterGeo = new THREE.PlaneGeometry(226, 120, 48, 30);
+waterGeo.rotateX(-Math.PI / 2);
+const waterMat = new THREE.MeshStandardMaterial({
+  color: 0x155168, flatShading: true, roughness: 0.22, metalness: 0.22,
+  transparent: true, opacity: 0.88
+});
+const water = new THREE.Mesh(waterGeo, waterMat);
+water.position.set(1, 0, 2);
+water.receiveShadow = true;
+envGroup.add(water);
+const waterBasePos = Float32Array.from(waterGeo.attributes.position.array);
+
+// --- WEST BANK (Selbyville): tightly cropped to x=-112, z=-58..+62 ---
+envGroup.add(extrudePoly([
+  [-112, -58], [-36, -58], [-36.5, -10], [-36.5, 6],
+  [-45, 28], [-58, 58], [-60, 62], [-112, 62]
+], GROUND_Y + 4.2, M.land, -4.2));
+
+// --- EAST BANK (Fenwick Island): tightly cropped to x=+114, z=-58..+62 ---
+envGroup.add(extrudePoly([
+  [36.5, -6], [42, -32], [44, -58], [114, -58],
+  [114, 62], [12, 62], [14, 52], [20, 32], [30, 15], [36.5, 6]
+], GROUND_Y + 4.2, M.land, -4.2));
+
+// NE Coastal Salt Marsh (cropped to x=114, z=-58)
+envGroup.add(extrudePoly([[39, -10], [113.5, -10], [113.5, -57.5], [44, -57.5], [44, -32]], 0.16, M.wetland, GROUND_Y - 0.10, false));
+envGroup.add(extrudePoly([[54, -20], [68, -18], [72, -46], [60, -52], [52, -36]], 0.12, M.marshMud, GROUND_Y + 0.01, false));
+envGroup.add(extrudePoly([[78, -24], [94, -20], [96, -54], [82, -55], [75, -42]], 0.12, M.marshMud, GROUND_Y + 0.01, false));
+for (let mx of [50, 74, 102]) {
+  envGroup.add(box(1.5, 0.14, 46, mat(0x164154, true, { roughness: 0.4 }), mx, GROUND_Y + 0.02, -34, false));
+}
+
+// Riprap rocks around both bridge abutments (West AB1 & East AB2)
+function addRiprapCluster(xBase, zMin, zMax, count) {
+  for (let i = 0; i < count; i++) {
+    const r = 0.55 + (i % 4) * 0.25;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), M.riprap);
+    const z = zMin + ((i * 7.3) % (zMax - zMin));
+    const x = xBase + (((i * 3.1) % 3.2) - 1.6);
+    const y = 0.6 + ((i * 1.9) % 2.4);
+    rock.position.set(x, y, z);
+    rock.rotation.set(i, i * 0.7, i * 0.4);
+    rock.scale.set(1.2, 0.75, 1.1);
+    rock.castShadow = true; rock.receiveShadow = true;
+    envGroup.add(rock);
+  }
+}
+addRiprapCluster(-36.2, -10, 9, 34);
+addRiprapCluster(+36.2, -10, 9, 34);
+
+// --- ROADS & STREETS (All cleanly above GROUND_Y = 4.20 -> top at ROAD_Y = 4.36) ---
+function addRoad(x, z, len, wid, rotY = 0, hasStripe = true) {
+  const g = new THREE.Group();
+  g.position.set(x, GROUND_Y, z);
+  g.rotation.y = rotY;
+  g.add(box(len, ROAD_Y - GROUND_Y, wid, M.asphalt, 0, (ROAD_Y - GROUND_Y) / 2, 0, false));
+  g.add(box(len, 0.24, 0.35, M.curb, 0, 0.12, wid / 2 + 0.17, false));
+  g.add(box(len, 0.24, 0.35, M.curb, 0, 0.12, -wid / 2 - 0.17, false));
+  if (hasStripe) {
+    for (let sx = -len / 2 + 3; sx <= len / 2 - 3; sx += 5.5) {
+      g.add(box(2.6, 0.04, 0.2, M.yellowLine, sx, (ROAD_Y - GROUND_Y) + 0.02, 0, false));
+    }
+  }
+  envGroup.add(g);
+}
+
+// --- PHASED SR 54 / LIGHTHOUSE RD APPROACHES & ADJACENT ROAD WORK ---
+// Smooth vertical profile: DECK_Y (4.90) on bridge (|x|<=36), ramping cleanly down to ROAD_Y (4.36) at |x|=56
+function getRoadY(x) {
+  const ax = Math.abs(x);
+  if (ax <= 36) return DECK_Y;
+  if (ax >= 56) return ROAD_Y;
+  const k = (ax - 36) / 20;
+  return DECK_Y * (1 - k) + ROAD_Y * k;
+}
+
+// Always sorts xA < xB so atan2 is ALWAYS a gentle slope (±1.5 deg), NEVER flipped 180 deg!
+function makeSlopedStrip(x1, x2, zCenter, width, thickness, material, yOffset = 0) {
+  const xA = Math.min(x1, x2), xB = Math.max(x1, x2);
+  const yA = getRoadY(xA) + yOffset, yB = getRoadY(xB) + yOffset;
+  const dx = xB - xA, dy = yB - yA;
+  const len = Math.hypot(dx, dy);
+  const m = box(len + 0.08, thickness, width, material, (xA + xB) / 2, (yA + yB) / 2 - thickness / 2, zCenter, true);
+  m.rotation.z = Math.atan2(dy, dx);
+  return m;
+}
+
+function makeGuardrail(x1, x2, zPos) {
+  const g = new THREE.Group();
+  const xA = Math.min(x1, x2), xB = Math.max(x1, x2);
+  const yA = getRoadY(xA), yB = getRoadY(xB);
+  const dx = xB - xA, dy = yB - yA;
+  const beam = box(Math.hypot(dx, dy), 0.22, 0.1, M.steel, (xA + xB) / 2, (yA + yB) / 2 + 0.56, zPos, false);
+  beam.rotation.z = Math.atan2(dy, dx);
+  g.add(beam);
+  for (let px = xA; px <= xB; px += 3.2) {
+    g.add(box(0.12, 0.72, 0.12, M.steel, px, getRoadY(px) + 0.34, zPos, false));
+  }
+  return g;
+}
+
+// 1) Existing SR 54 Approaches (39'-6" width = 7.5 units, matching existing bridge at z=0)
+// Split inner stub (|x|=36..43) North/South so it NEVER collides with new concrete approach slabs (abNewN/abNewS)!
+const existAppGroup = new THREE.Group();
+const existAppStubN = new THREE.Group();
+const existAppStubS = new THREE.Group();
+[-1, 1].forEach(side => {
+  // Inner 36..43 split North/South
+  existAppStubN.add(makeSlopedStrip(side * 36, side * 43, (EX_N + EX_DEMO_N_CUT) / 2, EX_DEMO_N_CUT - EX_N, 0.24, M.asphalt, 0.01));
+  existAppStubS.add(makeSlopedStrip(side * 36, side * 43, (EX_DEMO_N_CUT + EX_S) / 2, EX_S - EX_DEMO_N_CUT, 0.24, M.asphalt, 0.01));
+  // Outer ramp 43..56 + flat 56..112 (cleanly cropped to diorama edges!)
+  existAppGroup.add(makeSlopedStrip(side * 43, side * 56, 0, EX_S - EX_N, 0.24, M.asphalt, 0.01));
+  existAppGroup.add(makeSlopedStrip(side * 36.6, side * 56, 0, (EX_S - EX_N) + 1.4, 0.52, M.land, -0.32));
+  existAppGroup.add(box(56, ROAD_Y - GROUND_Y, EX_S - EX_N, M.asphalt, side * 84, GROUND_Y + (ROAD_Y - GROUND_Y) / 2, 0, false));
+  for (let sx = 45; sx <= 108; sx += 5.5) {
+    const px = side * sx;
+    existAppGroup.add(box(2.6, 0.04, 0.18, M.yellowLine, px, getRoadY(px) + 0.03, 0, false));
+  }
+});
+envGroup.add(existAppGroup, existAppStubN, existAppStubS);
+
+// 2) Concrete Abutments (AB1 West & AB2 East) + Approach & Moment Slabs (North Phase 2 / South Phase 3)
+// Wall top stays strictly below DECK_Y - 0.55; approach slabs occupy |x|=36..43 exclusively (ZERO overlap!)
+const abExistN = new THREE.Group(), abExistS = new THREE.Group();
+const abNewN = new THREE.Group(), abNewS = new THREE.Group();
+[-1, 1].forEach(side => {
+  const ax = side * 36.25;
+  abExistN.add(box(1.5, 4.8, EX_DEMO_N_CUT - EX_N, M.oldConcrete, ax, DECK_Y - 3.0, (EX_N + EX_DEMO_N_CUT) / 2));
+  abExistS.add(box(1.5, 4.8, EX_S - EX_DEMO_N_CUT, M.oldConcrete, ax, DECK_Y - 3.0, (EX_DEMO_N_CUT + EX_S) / 2));
+
+  abNewN.add(box(1.8, 5.0, NW_JOINT - NW_N, M.newConcrete, ax, DECK_Y - 3.1, (NW_N + NW_JOINT) / 2));
+  abNewN.add(box(5.5, 1.9, 0.65, M.newConcrete, side * 39.3, GROUND_Y - 0.35, NW_N - 0.38));
+  abNewN.add(makeSlopedStrip(side * 36, side * 43, (NW_N + NW_JOINT) / 2, NW_JOINT - NW_N, 0.26, M.newConcrete, 0.01));
+
+  abNewS.add(box(1.8, 5.0, NW_S - NW_JOINT, M.newConcrete, ax, DECK_Y - 3.1, (NW_JOINT + NW_S) / 2));
+  abNewS.add(box(5.5, 1.9, 0.65, M.newConcrete, side * 39.3, GROUND_Y - 0.35, NW_S + 0.38));
+  abNewS.add(makeSlopedStrip(side * 36, side * 43, (NW_JOINT + NW_S) / 2, NW_S - NW_JOINT, 0.26, M.newConcrete, 0.01));
+});
+envGroup.add(abExistN, abExistS, abNewN, abNewS);
+
+// 3) Phase 1: Temporary Pedestrian Approach Boardwalks (MPT1032 East & MPT1034 West)
+const p1TempApproachSW = new THREE.Group();
+[-1, 1].forEach(side => {
+  p1TempApproachSW.add(makeSlopedStrip(side * 36, side * 54, EX_S + EX_SOUTH_SW_W / 2, EX_SOUTH_SW_W, 0.24, M.tempSW, 0.02));
+  p1TempApproachSW.add(makeGuardrail(side * 36, side * 54, EX_S + EX_SOUTH_SW_W));
+});
+p1TempApproachSW.visible = false;
+envGroup.add(p1TempApproachSW);
+
+// 4) Phase 2: North Side Approach Road Work (strictly North of EX_N -> zero overlap with existing road!)
+const p2ApproachEarth = new THREE.Group();
+const p2ApproachPave  = new THREE.Group();
+const p2SharedPath    = new THREE.Group();
+const p2GuardSwales   = new THREE.Group();
+const northWidenW = EX_N - NW_N;               // 3.036 units (15'-11 3/4")
+const northWidenZ = (EX_N + NW_N) / 2;
+
+[-1, 1].forEach(side => {
+  // Earthwork / GABC gravel base
+  p2ApproachEarth.add(makeSlopedStrip(side * 36.5, side * 56, northWidenZ, northWidenW, 0.32, M.earthwork, -0.02));
+  p2ApproachEarth.add(box(54, 0.16, northWidenW, M.gravel, side * 83, GROUND_Y + 0.08, northWidenZ, false));
+  // Superpave North Widening (flared to match 59'-2" bridge!)
+  p2ApproachPave.add(makeSlopedStrip(side * 43, side * 56, northWidenZ, northWidenW, 0.26, M.asphaltNew, 0.01));
+  p2ApproachPave.add(box(54, ROAD_Y - GROUND_Y, northWidenW, M.asphaltNew, side * 83, GROUND_Y + (ROAD_Y - GROUND_Y) / 2, northWidenZ, false));
+  // Guardrail + Vegetated Swale (North side)
+  p2GuardSwales.add(makeGuardrail(side * 37, side * 62, NW_N - 0.45));
+  p2GuardSwales.add(box(44, 0.08, 2.4, M.swale, side * 80, GROUND_Y + 0.04, NW_N - 2.6, false));
+});
+// West Shared Use Path (B2030: Nov 13-19, 2026) + Catch 54 / Aesthetic Center Parking Lot Entrances (B3030)
+p2SharedPath.add(makeSlopedStrip(-36, -56, NW_N - 1.1, 1.4, 0.22, M.sharedPath, 0.02));
+p2SharedPath.add(box(76, 0.16, 1.4, M.sharedPath, -94, GROUND_Y + 0.08, NW_N - 1.1, false));
+// Driveway aprons into Catch 54 & Aesthetic Center lots (cleanly connecting SR 54 to lot edges)
+p2SharedPath.add(box(5.0, 0.16, 5.2, M.asphaltNew, -43, GROUND_Y + 0.08, -10.8, false));
+p2SharedPath.add(box(5.5, 0.16, 6.2, M.asphaltNew, -78, GROUND_Y + 0.08, -11.4, false));
+p2ApproachEarth.visible = p2ApproachPave.visible = p2SharedPath.visible = p2GuardSwales.visible = false;
+envGroup.add(p2ApproachEarth, p2ApproachPave, p2SharedPath, p2GuardSwales);
+
+// 5) Phase 3: South Side Approach Road Work (strictly South of EX_S) + Rd 58D / Dukes Rd Intersection
+const p3ApproachEarth = new THREE.Group();
+const p3ApproachPave  = new THREE.Group();
+const p3DukesIsland   = new THREE.Group();
+const southWidenW = (NW_S - EX_S) + 0.4;
+const southWidenZ = EX_S + southWidenW / 2;
+
+[-1, 1].forEach(side => {
+  p3ApproachEarth.add(makeSlopedStrip(side * 43, side * 56, southWidenZ, southWidenW, 0.30, M.earthwork, -0.02));
+  p3ApproachEarth.add(box(64, 0.15, southWidenW, M.gravel, side * 88, GROUND_Y + 0.075, southWidenZ, false));
+  p3ApproachPave.add(makeSlopedStrip(side * 43, side * 56, southWidenZ, southWidenW, 0.24, M.asphaltNew, 0.01));
+  p3ApproachPave.add(box(64, ROAD_Y - GROUND_Y, southWidenW, M.asphaltNew, side * 88, GROUND_Y + (ROAD_Y - GROUND_Y) / 2, southWidenZ, false));
+  p3ApproachPave.add(makeGuardrail(side * 37, side * 56, NW_S + 0.5));
+  p3ApproachPave.add(box(24, 0.08, 1.8, M.swale, side * 50, GROUND_Y + 0.04, NW_S + 2.0, false));
+});
+// Harpoon Hanna's wide paved entrance directly off SR 54 into the huge parking lot (z=5.0..15.0)
+p3ApproachPave.add(box(9.0, 0.16, 10.0, M.asphaltNew, 68, GROUND_Y + 0.08, 10.0, false));
+
+// Rd 58D / Dukes Rd Intersection (East of Harpoon Hanna's huge parking lot at x=94..104 -> ZERO overlap!)
+p3DukesIsland.add(extrudePoly([[92, 6.8], [100, 6.8], [97, 13.0]], 0.26, M.curb, GROUND_Y + 0.12));
+p3DukesIsland.add(box(2.2, 0.2, 2.2, M.permSW, 89.5, GROUND_Y + 0.1, 6.0, false));
+p3DukesIsland.add(box(2.2, 0.2, 2.2, M.permSW, 103.5, GROUND_Y + 0.1, 6.0, false));
+for (let cz = -5.5; cz <= 3.5; cz += 1.4) {
+  p3DukesIsland.add(box(1.8, 0.04, 0.65, M.whiteLine, 92.5, ROAD_Y + 0.04, cz, false));
+}
+p3ApproachEarth.visible = p3ApproachPave.visible = p3DukesIsland.visible = false;
+envGroup.add(p3ApproachEarth, p3ApproachPave, p3DukesIsland);
+
+// 6) Phase 5: Final Mill & Overlay Lighthouse Rd (SS3040-SS3050)
+const p5ApproachOverlay = new THREE.Group();
+const fullW = NW_S - NW_N;
+const fullZ = (NW_N + NW_S) / 2;
+[-1, 1].forEach(side => {
+  p5ApproachOverlay.add(makeSlopedStrip(side * 43, side * 56, fullZ, fullW, 0.24, M.newOverlay, 0.01));
+  p5ApproachOverlay.add(makeSlopedStrip(side * 43, side * 56, fullZ, fullW + 1.2, 0.52, M.land, -0.32));
+  p5ApproachOverlay.add(box(56, ROAD_Y - GROUND_Y, fullW, M.newOverlay, side * 84, GROUND_Y + (ROAD_Y - GROUND_Y) / 2, fullZ, false));
+  for (let sx = 39; sx <= 108; sx += 5.2) {
+    const px = side * sx, py = getRoadY(px) + 0.04;
+    p5ApproachOverlay.add(box(2.6, 0.04, 0.18, M.yellowLine, px, py, -2.2, false));
+    p5ApproachOverlay.add(box(2.6, 0.04, 0.18, M.yellowLine, px, py, +0.1, false));
+    p5ApproachOverlay.add(box(4.8, 0.04, 0.14, M.whiteLine, px, py, -4.4, false));
+    p5ApproachOverlay.add(box(4.8, 0.04, 0.14, M.whiteLine, px, py, +2.3, false));
+  }
+});
+for (let cx = -96.5; cx <= -91.0; cx += 1.3) {
+  p5ApproachOverlay.add(box(0.65, 0.04, 1.8, M.whiteLine, cx, ROAD_Y + 0.05, -7.8, false));
+}
+p5ApproachOverlay.visible = false;
+envGroup.add(p5ApproachOverlay);
+
+// --- REALISTIC STREETS MATCHING GOOGLE EARTH PHOTO ---
+// 1) Bennett Ave (cropped cleanly to z=-57.5)
+addRoad(-94, -42.5, 30, 5.4, Math.PI / 2, true);
+const bennettOldSeg = box(5.4, ROAD_Y - GROUND_Y, 21, M.asphalt, -94, GROUND_Y + (ROAD_Y - GROUND_Y) / 2, -17.5, false);
+envGroup.add(bennettOldSeg);
+const bennettWork = box(6.6, 0.24, 21, mat(0xfacc15, true, { emissive: 0x854d0e, emissiveIntensity: 0.45 }), -94, GROUND_Y + 0.12, -17.5, false);
+bennettWork.visible = false;
+envGroup.add(bennettWork);
+const bennettNew = new THREE.Group();
+bennettNew.add(box(6.0, ROAD_Y - GROUND_Y, 21, M.asphaltNew, -93.6, GROUND_Y + (ROAD_Y - GROUND_Y) / 2, -17.5, false));
+bennettNew.add(box(2.2, 0.2, 2.2, M.permSW, -97.6, GROUND_Y + 0.1, -8.8, false));
+bennettNew.add(box(2.2, 0.2, 2.2, M.permSW, -89.4, GROUND_Y + 0.1, -8.8, false));
+bennettNew.visible = false;
+envGroup.add(bennettNew);
+
+// 2) Madison Ave (NW diagonal street behind Aesthetic Center / Bennett parking lot leading toward Catch 54)
+addRoad(-72, -37, 46, 4.4, -0.18, false);
+
+// 3) Rd 58E (SW curved residential street running right behind the 5 waterfront houses!)
+addRoad(-56, 15, 20, 4.4, Math.PI / 2, false);
+addRoad(-62, 41, 38, 4.4, Math.PI / 2 - 0.34, false);
+
+// 4) Jefferson Ave (SW parallel street west of Rd 58E)
+addRoad(-84, 34, 62, 4.4, Math.PI / 2 - 0.36, false);
+
+// 5) Rd 58D / Dukes Ave (SE street curving SW along the east edge of Harpoon Hanna's huge parking lot)
+addRoad(100, 14, 18, 5.0, Math.PI / 2 - 0.25, true);
+addRoad(92, 40, 40, 5.0, Math.PI / 2 - 0.48, true);
+
+// --- REALISTIC PARKING LOTS MATCHING GOOGLE EARTH PHOTO ---
+const parkedColors = [0xdc2626, 0x2563eb, 0xf8fafc, 0x0f172a, 0xd97706, 0x64748b, 0x059669, 0x7c3aed];
+function addParkedCar(x, z, rotY, colorIdx) {
+  const g = new THREE.Group();
+  g.position.set(x, GROUND_Y + 0.16, z);
+  g.rotation.y = rotY;
+  g.add(box(2.4, 0.62, 1.25, mat(parkedColors[colorIdx % parkedColors.length]), 0, 0.4, 0));
+  g.add(box(1.3, 0.48, 1.08, mat(0xe2e8f0), -0.1, 0.88, 0));
+  g.add(box(0.38, 0.24, 1.32, M.craneDark, 0.7, 0.2, 0, false));
+  g.add(box(0.38, 0.24, 1.32, M.craneDark, -0.7, 0.2, 0, false));
+  envGroup.add(g);
+}
+
+function addParkingLot(cx, cz, w, d_, rows, cols, orientation = 'EW') {
+  envGroup.add(box(w, 0.16, d_, M.asphaltLot, cx, GROUND_Y + 0.08, cz, false));
+  envGroup.add(box(w + 0.5, 0.22, 0.32, M.curb, cx, GROUND_Y + 0.11, cz - d_ / 2, false));
+  envGroup.add(box(w + 0.5, 0.22, 0.32, M.curb, cx, GROUND_Y + 0.11, cz + d_ / 2, false));
+  let carSeed = Math.abs(Math.floor(cx * 3 + cz));
+  if (orientation === 'EW') {
+    const stepX = (w - 4) / cols;
+    for (let r = 0; r < rows; r++) {
+      const rz = cz - d_ / 2 + 3.0 + r * ((d_ - 6.0) / Math.max(1, rows - 1));
+      envGroup.add(box(w - 4, 0.04, 0.14, M.whiteLine, cx, GROUND_Y + 0.18, rz, false));
+      for (let c = 0; c <= cols; c++) {
+        const sx = cx - (w - 4) / 2 + c * stepX;
+        envGroup.add(box(0.12, 0.04, 3.0, M.whiteLine, sx, GROUND_Y + 0.18, rz, false));
+        if (c < cols && ((carSeed + c * 3 + r * 5) % 3 !== 0)) {
+          addParkedCar(sx + stepX / 2, rz + (r % 2 === 0 ? 0.2 : -0.2), Math.PI / 2, carSeed + c + r * 2);
+        }
+      }
+    }
+  } else {
+    // N-S columns of stalls (like the East half of Harpoon Hanna's lot!)
+    const stepZ = (d_ - 4) / rows;
+    for (let c = 0; c < cols; c++) {
+      const sx = cx - w / 2 + 3.5 + c * ((w - 7.0) / Math.max(1, cols - 1));
+      envGroup.add(box(0.14, 0.04, d_ - 4, M.whiteLine, sx, GROUND_Y + 0.18, cz, false));
+      for (let r = 0; r <= rows; r++) {
+        const rz = cz - (d_ - 4) / 2 + r * stepZ;
+        envGroup.add(box(3.0, 0.04, 0.12, M.whiteLine, sx, GROUND_Y + 0.18, rz, false));
+        if (r < rows && ((carSeed + c * 5 + r * 2) % 4 === 0)) {
+          addParkedCar(sx + 0.2, rz + stepZ / 2, 0, carSeed + c + r * 3);
+        }
+      }
+    }
+  }
+  for (let lx of [cx - w * 0.28, cx + w * 0.28]) {
+    envGroup.add(cyl(0.12, 0.16, 6.2, 6, M.lampPost, lx, GROUND_Y + 3.1, cz));
+    envGroup.add(box(1.1, 0.22, 0.45, M.lampGlow, lx, GROUND_Y + 6.2, cz, false));
+  }
+}
+
+// 1) Harpoon Hanna's HUGE SE Parking Lot (West half: E-W rows full of cars; East half: N-S wide open rows!)
+addParkingLot(51, 26, 24, 22, 3, 8, 'EW');
+addParkingLot(75, 26, 24, 22, 6, 3, 'NS');
+
+// 2) NW Aesthetic Center / Bennett Parking Lot (between Bennett Ave and Aesthetic Center)
+addParkingLot(-78, -22, 22, 11, 2, 7, 'EW');
+// 3) Catch 54 Waterfront Parking Lot (just south/west of Catch 54)
+addParkingLot(-49, -24, 15, 11, 2, 5, 'EW');
+
+// --- REALISTIC BUILDINGS, HOUSES, DOCKS & BOATS MATCHING GOOGLE EARTH ---
+function buildCoastalBuilding(x, z, w, h, d_, wallMat, roofMat, opts = {}) {
+  const g = new THREE.Group();
+  g.position.set(x, GROUND_Y, z);
+  g.rotation.y = opts.rot || 0;
+  g.add(box(w + 0.3, 0.5, d_ + 0.3, M.oldConcrete, 0, 0.25, 0));
+  g.add(box(w, h, d_, wallMat, 0, 0.5 + h / 2, 0));
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d_) * 0.74, h * 0.52, 4), roofMat);
+  roof.rotation.y = Math.PI / 4;
+  roof.scale.set((w + 0.7) / Math.max(w, d_), 1, (d_ + 0.7) / Math.max(w, d_));
+  roof.position.y = 0.5 + h + h * 0.26;
+  roof.castShadow = true;
+  g.add(roof);
+  const nWin = Math.max(2, Math.floor(w / 3.2));
+  for (let i = 0; i < nWin; i++) {
+    const wx = -w / 2 + (w / (nWin + 1)) * (i + 1);
+    g.add(box(1.1, 1.15, 0.14, M.windowGlass, wx, 0.5 + h * 0.55, d_ / 2 + 0.04, false));
+    g.add(box(1.1, 1.15, 0.14, M.windowGlass, wx, 0.5 + h * 0.55, -d_ / 2 - 0.04, false));
+  }
+  if (opts.deckSide) {
+    const dz = opts.deckSide * (d_ / 2 + 1.8);
+    g.add(box(w * 0.9, 0.3, 3.4, M.dockWood, 0, 0.8, dz));
+    g.add(box(w * 0.85, 0.18, 2.8, roofMat, 0, 3.4, dz));
+    for (let px of [-w * 0.4, 0, w * 0.4]) {
+      g.add(box(0.2, 2.5, 0.2, M.wallWhite, px, 2.0, dz + opts.deckSide * 1.2));
+    }
+  }
+  envGroup.add(g);
+}
+
+// NW COMMERCIAL ZONE (Catch 54, Aesthetic Center, Red-Roof Shop, Madison Ave Plaza)
+buildCoastalBuilding(-43, -34, 10.5, 4.4, 7.5, M.wallWhite, M.roofCatch, { rot: 0.05, deckSide: 0 });  // Catch 54 Seafood
+buildCoastalBuilding(-62, -13.5, 9.5, 3.5, 5.8, M.wallWhite, M.roofGray, { rot: 0 });                  // Aesthetic Center
+buildCoastalBuilding(-52, -13.5, 5.6, 3.2, 4.8, M.wallCream, M.roofHarpoon, { rot: 0 });               // Red-roof shop next to Aesthetic Center
+buildCoastalBuilding(-66, -45, 24.0, 4.2, 7.2, M.wallCream, M.roofGray, { rot: -0.18 });               // Madison Ave long commercial building
+
+// SE WATERFRONT (Harpoon Hanna's bright red roof + white wing + Island Watersports)
+buildCoastalBuilding(27, 29, 13.5, 4.8, 9.5, M.wallWhite, M.roofHarpoon, { rot: -0.58, deckSide: -1 }); // Harpoon Hanna's main red roof
+buildCoastalBuilding(23, 39, 9.5, 3.8, 6.2, M.wallWhite, M.roofGray, { rot: -0.58 });                   // Harpoon Hanna's white wing
+buildCoastalBuilding(45, 44, 11.0, 3.8, 7.0, M.wallCream, M.roofHarpoon, { rot: 0 });                   // Island Watersports
+
+// SW WATERFRONT HOUSES (5 houses between Rd 58E & The Ditch, matching exact colors in Google Earth!)
+[
+  [-45, 13, 6.2, 3.4, 5.0, M.wallWhite, M.roofGray,  -0.30], // House 1 (light gray roof)
+  [-49, 23, 6.4, 3.4, 5.2, M.wallCream, M.roofGray,  -0.34], // House 2 (gray roof + pool)
+  [-53, 33, 6.2, 3.6, 5.0, M.wallCream, M.roofSand,  -0.36], // House 3 (brown roof)
+  [-57, 43, 6.4, 3.4, 5.0, M.wallWhite, M.roofGray,  -0.36], // House 4 (light gray roof)
+  [-62, 53, 7.0, 3.8, 5.6, M.wallBlue,  M.roofBlue,  -0.38]  // House 5 (signature bright BLUE roof!)
+].forEach(([hx, hz, w, h, d_, wm, rm, rot]) => buildCoastalBuilding(hx, hz, w, h, d_, wm, rm, { rot }));
+
+// SW RESIDENTIAL HOUSES along Rd 58E (west side) & Jefferson Ave (matching Google Earth!)
+[
+  [-69, 14, 5.6, 3.2, 4.6, M.wallWhite, M.roofSlate, -0.34],
+  [-73, 24, 5.6, 3.4, 4.6, M.wallCream, M.roofGray,  -0.35],
+  [-77, 34, 5.8, 3.2, 4.8, M.wallBlue,  M.roofSlate, -0.35],
+  [-81, 44, 5.6, 3.2, 4.6, M.wallWhite, M.roofSlate, -0.36],
+  [-85, 54, 5.6, 3.4, 4.6, M.wallCream, M.roofGray,  -0.36],
+  // West of Jefferson Ave (including signature coral-red roof house!)
+  [-92, 16, 5.8, 3.2, 4.8, M.wallWhite, M.roofGray,  -0.36],
+  [-96, 26, 6.0, 3.4, 4.8, M.wallCream, M.roofCoral, -0.36], // Coral/red roof house
+  [-100, 36, 5.8, 3.2, 4.6, M.wallWhite, M.roofSlate,-0.36],
+  [-104, 46, 5.6, 3.2, 4.6, M.wallBlue,  M.roofGray, -0.36]
+].forEach(([hx, hz, w, h, d_, wm, rm, rot]) => buildCoastalBuilding(hx, hz, w, h, d_, wm, rm, { rot }));
+
+// Wooden Docks & Moored Boats (Catch 54 marina, Carefree Boat Club / Harpoon Hanna's marina, & SW house docks!)
+const floatingBoats = [];
+function addDockWithBoat(x, z, len, wid, boatSide = 1, boatMat = M.boatBlue, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  g.add(box(len, 0.24, wid, M.dockWood, 0, 2.2, 0));
+  for (let px of [-len / 2 + 0.5, 0, len / 2 - 0.5]) {
+    g.add(cyl(0.16, 0.18, 6.2, 6, M.dockPile, px, -0.6, -wid / 2 + 0.25));
+    g.add(cyl(0.16, 0.18, 6.2, 6, M.dockPile, px, -0.6, +wid / 2 - 0.25));
+  }
+  envGroup.add(g);
+
+  if (boatSide !== 0) {
+    const boat = new THREE.Group();
+    boat.add(box(4.0, 0.62, 1.45, M.boatWhite, 0, 0.35, 0));
+    boat.add(box(4.1, 0.2, 1.5, boatMat, 0, 0.54, 0));
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(1.0, 1.5, 4), M.boatWhite);
+    bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4;
+    bow.position.set(2.6, 0.35, 0);
+    boat.add(bow);
+    boat.add(box(1.35, 0.7, 1.05, M.windowGlass, -0.3, 0.92, 0));
+    boat.position.set(x + Math.cos(rotY) * boatSide * (len / 2 + 1.4), 0.08, z - Math.sin(rotY) * boatSide * (len / 2 + 1.4));
+    boat.rotation.y = rotY + Math.PI / 2;
+    envGroup.add(boat);
+    floatingBoats.push({ mesh: boat, phase: x * 0.2 + z * 0.1 });
+  }
+}
+// Catch 54 docks (NW waterfront)
+addDockWithBoat(-33.5, -18, 6.5, 2.4, +1, M.boatBlue);
+addDockWithBoat(-33.5, -26, 7.5, 2.4, +1, M.boatRed);
+addDockWithBoat(-33.5, -34, 8.0, 2.8, +1, M.boatBlue);
+// Carefree Boat Club & Harpoon Hanna's marina docks (SE cove)
+addDockWithBoat(+28.5, +17, 7.5, 2.6, -1, M.boatBlue, -0.3);
+addDockWithBoat(+23.0, +23, 8.0, 2.8, -1, M.boatRed, -0.4);
+addDockWithBoat(+17.5, +31, 6.5, 2.4, -1, M.boatBlue, -0.45);
+// Private waterfront house docks (SW)
+addDockWithBoat(-38.5, +16, 6.0, 1.6, +1, M.boatBlue, -0.3);
+addDockWithBoat(-43.5, +28, 6.5, 1.6, 0, M.boatRed, -0.35);
+addDockWithBoat(-48.5, +39, 6.0, 1.6, +1, M.boatRed, -0.35);
+addDockWithBoat(-54.5, +53, 5.5, 1.6, 0, M.boatBlue, -0.38);
+
+// Low-Poly Trees (placed ONLY in realistic residential yards & buffers — NOT on the NE marsh or parking lots!)
+function addTree(x, z, s = 1) {
+  const g = new THREE.Group();
+  g.position.set(x, GROUND_Y, z);
+  g.add(cyl(0.2 * s, 0.3 * s, 1.8 * s, 6, M.trunk, 0, 0.9 * s, 0));
+  const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45 * s, 0), M.tree1);
+  c1.position.set(0, 2.4 * s, 0); c1.castShadow = true; g.add(c1);
+  const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05 * s, 0), (s > 1 ? M.tree2 : M.tree3));
+  c2.position.set(0.5 * s, 3.2 * s, 0.25 * s); c2.castShadow = true; g.add(c2);
+  envGroup.add(g);
+}
+[
+  [-66,-28,0.95],[-86,-34,1.0],[-44,-44,1.05],[-82,-48,1.1],
+  [-62,10,0.85],[-66,22,0.9],[-72,38,0.95],[-88,22,0.9],[-92,42,0.95],
+  [36,16,0.9],[36,36,0.95],[104,24,1.0],[108,36,1.05],[62,45,0.95]
+].forEach(t => addTree(...t));
+
+// Tactile Low-Poly Ground Rocks & Grass Tufts (Saltbush / MUTCD tabletop diorama detail!)
+for (let i = 0; i < 42; i++) {
+  const rx = -105 + ((i * 23.7) % 210);
+  const rz = -52 + ((i * 17.3) % 106);
+  // Keep clear of water channel & roads
+  if (Math.abs(rx) < 39 || (rz > -10 && rz < 9)) continue;
+  const r = 0.32 + (i % 3) * 0.16;
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), i % 3 === 0 ? M.riprap : M.swale);
+  rock.position.set(rx, GROUND_Y + r * 0.45, rz);
+  rock.scale.set(1.2, 0.65, 1.0);
+  rock.castShadow = true; rock.receiveShadow = true;
+  envGroup.add(rock);
+}
+
+// Active Construction Dump Trucks (Saltbush style!) on approach work zones during Phase 2 & 3
+function makeWorkTruck(x, z, rotY) {
+  const g = new THREE.Group();
+  g.position.set(x, GROUND_Y + 0.18, z); g.rotation.y = rotY;
+  g.add(box(3.4, 0.45, 1.65, M.craneDark, 0, 0.35, 0));
+  g.add(box(1.25, 1.15, 1.55, M.truckYellow, 1.05, 1.05, 0));
+  g.add(box(0.45, 0.55, 1.35, M.windowGlass, 1.52, 1.18, 0, false));
+  g.add(box(2.15, 1.05, 1.65, M.earthwork, -0.65, 1.05, 0));
+  g.add(box(0.45, 0.32, 1.78, M.craneDark, 1.05, 0.22, 0, false));
+  g.add(box(0.45, 0.32, 1.78, M.craneDark, -0.95, 0.22, 0, false));
+  return g;
+}
+const workTrucksP2 = new THREE.Group();
+workTrucksP2.add(makeWorkTruck(-46, NW_N - 0.5, 0.08));
+workTrucksP2.add(makeWorkTruck(48, NW_N - 0.8, Math.PI - 0.1));
+envGroup.add(workTrucksP2);
+
+const workTrucksP3 = new THREE.Group();
+workTrucksP3.add(makeWorkTruck(-46, NW_S + 0.8, 0.05));
+workTrucksP3.add(makeWorkTruck(48, NW_S + 0.8, Math.PI));
+envGroup.add(workTrucksP3);
+
+// Traffic Signal Poles (Bennett Ave / SR 54 & Dukes Ave / SR 54)
+function addSignalPole(x, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, GROUND_Y, z); g.rotation.y = rotY;
+  g.add(cyl(0.2, 0.28, 7.8, 6, M.steel, 0, 3.9, 0));
+  g.add(box(8.8, 0.26, 0.26, M.steel, 4.3, 7.3, 0));
+  for (let hx of [3.5, 6.4]) {
+    g.add(box(0.55, 1.5, 0.45, M.craneDark, hx, 6.45, 0));
+    g.add(box(0.32, 0.32, 0.52, M.chanRed, hx, 6.9, 0, false));
+    g.add(box(0.32, 0.32, 0.52, M.yellowLine, hx, 6.45, 0, false));
+    g.add(box(0.32, 0.32, 0.52, M.chanGreen, hx, 6.0, 0, false));
+  }
+  envGroup.add(g);
+}
+addSignalPole(92, 7.2, Math.PI / 2);     // Rd 58D / Dukes SE corner
+addSignalPole(102, -8.8, -Math.PI / 2);  // Rd 58D / Dukes NE corner
+addSignalPole(-89, -9.2, -Math.PI / 2);  // Bennett Ave NE corner
+addSignalPole(-98, 6.4, Math.PI / 2);    // Bennett Ave SW corner
+
+// Phase 2 NE Wetland Access Road & Retaining Walls
+const wetlandAccess = box(16, 0.2, 6.5, mat(0x78716c), 43, GROUND_Y + 0.1, -11, true);
+wetlandAccess.visible = false; envGroup.add(wetlandAccess);
+
+const nwRetainingWall = box(15, 4.6, 0.95, M.newConcrete, -43.5, 2.75, NW_N - 0.35, true);
+nwRetainingWall.visible = false; envGroup.add(nwRetainingWall);
+
+const seToeWall = box(13, 3.9, 0.95, M.newConcrete, 42.5, 2.4, NW_S + 0.35, true);
+seToeWall.visible = false; envGroup.add(seToeWall);
+
+/* =====================================================================
+ *  5. EXISTING BRIDGE (11 PIERS, 12 SPANS — Split North / South)
+ * ===================================================================== */
+const existNorthPiers = [], existSouthPiers = [];
+const existNorthSpans = [], existSouthSpans = [], existSouthParapet = [];
+
+const N_EXIST_PIERS = 11, N_EXIST_SPANS = 12;
+const EX_SPAN_W = L / N_EXIST_SPANS;
+const exNWidth = EX_DEMO_N_CUT - EX_N;
+const exNCenterZ = (EX_N + EX_DEMO_N_CUT) / 2;
+const exSWidth = EX_S - EX_DEMO_N_CUT;
+const exSCenterZ = (EX_DEMO_N_CUT + EX_S) / 2;
+const exSWDemoW = EX_S - EX_SW_DEMO_S;
+const exSWDemoZ = (EX_SW_DEMO_S + EX_S) / 2;
+
+for (let i = 0; i < N_EXIST_PIERS; i++) {
+  const px = -L / 2 + EX_SPAN_W * (i + 1);
+  const gN = new THREE.Group();
+  gN.add(box(1.15, 0.85, exNWidth, M.oldConcrete, px, DECK_Y - 1.15, exNCenterZ));
+  for (let pz of [EX_N + 0.5, EX_DEMO_N_CUT - 0.55]) {
+    gN.add(cyl(0.28, 0.32, DECK_Y - BED_Y - 1.2, 6, M.oldPile, px, (DECK_Y - 1.2 + BED_Y) / 2, pz));
+    gN.add(cyl(0.31, 0.33, 1.5, 6, M.oldPileWet, px, 0.0, pz, false)); // intertidal barnacle band
+  }
+  scene.add(gN);
+  existNorthPiers.push({ group: gN, x: px, order: Math.min(i, N_EXIST_PIERS - 1 - i) });
+
+  const gS = new THREE.Group();
+  gS.add(box(1.15, 0.85, exSWidth, M.oldConcrete, px, DECK_Y - 1.15, exSCenterZ));
+  for (let p = 0; p < 5; p++) {
+    const pz = EX_DEMO_N_CUT + 0.65 + p * ((exSWidth - 1.3) / 4);
+    const pile = cyl(0.28, 0.32, DECK_Y - BED_Y - 1.2, 6, M.oldPile, px, (DECK_Y - 1.2 + BED_Y) / 2, pz);
+    if (p === 4) pile.rotation.x = -0.1;
+    gS.add(pile);
+    gS.add(cyl(0.31, 0.33, 1.5, 6, M.oldPileWet, px, 0.0, pz, false));
+  }
+  scene.add(gS);
+  existSouthPiers.push({ group: gS, x: px, order: Math.min(i, N_EXIST_PIERS - 1 - i) });
+}
+
+for (let i = 0; i < N_EXIST_SPANS; i++) {
+  const sx = -L / 2 + EX_SPAN_W * (i + 0.5);
+  const sN = new THREE.Group();
+  sN.add(box(EX_SPAN_W - 0.08, 0.72, exNWidth, M.oldDeck, sx, DECK_Y - 0.36, exNCenterZ));
+  sN.add(box(EX_SPAN_W - 0.08, 0.75, 0.45, M.oldConcrete, sx, DECK_Y + 0.35, EX_N + 0.22));
+  sN.add(box(EX_SPAN_W - 0.1, 0.12, 0.12, M.steel, sx, DECK_Y + 0.92, EX_N + 0.22, false)); // old handrail
+  scene.add(sN);
+  existNorthSpans.push({ group: sN, order: Math.min(i, N_EXIST_SPANS - 1 - i) });
+
+  const sS = new THREE.Group();
+  sS.add(box(EX_SPAN_W - 0.08, 0.72, exSWidth - exSWDemoW, M.oldDeck, sx, DECK_Y - 0.36, (EX_DEMO_N_CUT + EX_SW_DEMO_S) / 2));
+  sS.add(box(EX_SPAN_W - 0.08, 0.72, exSWDemoW, M.oldDeck, sx, DECK_Y - 0.36, exSWDemoZ));
+  scene.add(sS);
+  existSouthSpans.push({ group: sS, order: Math.min(i, N_EXIST_SPANS - 1 - i) });
+
+  const pS = new THREE.Group();
+  pS.add(box(EX_SPAN_W - 0.08, 0.72, 0.55, M.oldConcrete, sx, DECK_Y + 0.32, EX_S - 0.28));
+  pS.add(box(EX_SPAN_W - 0.1, 0.12, 0.12, M.steel, sx, DECK_Y + 0.9, EX_S - 0.28, false));
+  scene.add(pS);
+  existSouthParapet.push(pS);
+}
+
+// Temporary Sidewalks & Barriers
+function makeTempSidewalk(zCenter, outerEdgeZ) {
+  const g = new THREE.Group();
+  g.add(box(L, 0.22, TMP_SW_W, M.tempSW, 0, DECK_Y - 0.11, zCenter));
+  g.add(box(L, 0.14, 0.12, M.tempSW, 0, DECK_Y + 0.85, outerEdgeZ));
+  g.add(box(L, 0.12, 0.1, M.tempSW, 0, DECK_Y + 0.45, outerEdgeZ));
+  for (let px = -35; px <= 35; px += 4.5) {
+    g.add(box(0.14, 1.0, 0.14, M.steel, px, DECK_Y + 0.42, outerEdgeZ, false));
+  }
+  return g;
+}
+const tempSidewalkSouth = makeTempSidewalk(EX_S + EX_SOUTH_SW_W / 2, EX_S + EX_SOUTH_SW_W - 0.08);
+const tempSidewalkNorth = makeTempSidewalk(NW_N - BARRIER_W - TMP_SW_W / 2, NW_N - BARRIER_W - TMP_SW_W + 0.08);
+scene.add(tempSidewalkSouth, tempSidewalkNorth);
+
+const barrierP1S = box(L, 0.65, 0.38, M.barrierTemp, 0, DECK_Y + 0.32, EX_SW_DEMO_S - 0.9);
+const barrierP2N = box(L, 0.65, 0.38, M.barrierTemp, 0, DECK_Y + 0.32, EX_DEMO_N_CUT + 0.25);
+const barrierP2S = box(L, 0.65, 0.34, M.steel, 0, DECK_Y + 0.32, EX_S - 0.25);
+const barrierP3N = box(L, 0.65, 0.38, M.barrierTemp, 0, DECK_Y + 0.32, NW_JOINT - 0.28);
+const drumsP4 = new THREE.Group();
+for (let dx = -34; dx <= 34; dx += 4.2) {
+  drumsP4.add(cyl(0.22, 0.26, 0.68, 8, M.barrierTemp, dx, DECK_Y + 0.34, -1.3));
+  drumsP4.add(cyl(0.24, 0.25, 0.16, 8, M.whiteLine, dx, DECK_Y + 0.44, -1.3, false));
+}
+scene.add(barrierP1S, barrierP2N, barrierP2S, barrierP3N, drumsP4);
+
+/* =====================================================================
+ *  6. NEW BRIDGE (5 PIERS, 6 SPANS — Detailed Girders, Fenders, Railings, Lamps)
+ * ===================================================================== */
+const N_NEW_PIERS = 5, N_NEW_SPANS = 6;
+const NEW_SPAN_W = L / N_NEW_SPANS;
+const newPiersN = [], newPiersS = [], newSpansN = [], newSpansS = [];
+
+const nW = NW_JOINT - NW_N, nZ = (NW_N + NW_JOINT) / 2;
+const sW = NW_S - NW_JOINT, sZ = (NW_JOINT + NW_S) / 2;
+
+for (let i = 0; i < N_NEW_PIERS; i++) {
+  const px = -L / 2 + NEW_SPAN_W * (i + 1); // -24, -12, 0, +12, +24
+  const isChannelPier = (i === 1 || i === 2); // Piers 2 & 3 get Pier Fenders per schedule!
+
+  // North half pier (5 octagonal piles + pier cap + bearings + fender)
+  const pN = new THREE.Group();
+  pN.add(box(1.65, 1.05, nW, M.newConcrete, px, DECK_Y - 1.65, nZ));
+  for (let p = 0; p < 5; p++) {
+    const pz = NW_N + 0.55 + p * ((nW - 1.1) / 4);
+    pN.add(cyl(0.34, 0.36, DECK_Y - BED_Y - 1.7, 8, M.newConcrete, px, (DECK_Y - 1.7 + BED_Y) / 2, pz));
+    pN.add(box(0.5, 0.2, 0.5, M.bearing, px, DECK_Y - 1.03, pz, false));
+  }
+  if (isChannelPier) {
+    pN.add(box(2.3, 1.2, nW + 0.8, M.fender, px, 0.65, nZ, false));
+  }
+  scene.add(pN);
+  newPiersN.push({ group: pN, order: Math.min(i, N_NEW_PIERS - 1 - i) });
+
+  // South half pier
+  const pS = new THREE.Group();
+  pS.add(box(1.65, 1.05, sW, M.newConcrete, px, DECK_Y - 1.65, sZ));
+  for (let p = 0; p < 5; p++) {
+    const pz = NW_JOINT + 0.6 + p * ((sW - 1.2) / 4);
+    pS.add(cyl(0.34, 0.36, DECK_Y - BED_Y - 1.7, 8, M.newConcrete, px, (DECK_Y - 1.7 + BED_Y) / 2, pz));
+    pS.add(box(0.5, 0.2, 0.5, M.bearing, px, DECK_Y - 1.03, pz, false));
+  }
+  if (isChannelPier) {
+    pS.add(box(2.3, 1.2, sW + 0.8, M.fender, px, 0.65, sZ, false));
+  }
+  scene.add(pS);
+  newPiersS.push({ group: pS, order: Math.min(i, N_NEW_PIERS - 1 - i) });
+}
+
+function addBridgeAdornments(group, sx, edgeZ, isCenterSpan) {
+  // Ornamental pedestrian railing (posts + 3 horizontal rails)
+  for (let rx = sx - NEW_SPAN_W / 2 + 1.0; rx <= sx + NEW_SPAN_W / 2 - 1.0; rx += 2.5) {
+    group.add(box(0.12, 0.95, 0.12, M.railing, rx, DECK_Y + 1.2, edgeZ, false));
+  }
+  group.add(box(NEW_SPAN_W - 0.08, 0.1, 0.14, M.railing, sx, DECK_Y + 1.65, edgeZ, false));
+  group.add(box(NEW_SPAN_W - 0.08, 0.08, 0.1, M.railing, sx, DECK_Y + 1.25, edgeZ, false));
+
+  // Decorative coastal pedestrian light post at span midpoint
+  const lampX = sx;
+  group.add(cyl(0.08, 0.12, 3.2, 6, M.lampPost, lampX, DECK_Y + 2.3, edgeZ));
+  group.add(cyl(0.24, 0.16, 0.45, 6, M.lampGlow, lampX, DECK_Y + 4.05, edgeZ, false));
+  const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.22, 6), M.lampPost);
+  lampCap.position.set(lampX, DECK_Y + 4.35, edgeZ);
+  group.add(lampCap);
+
+  // Navigation channel lights (green center / red margins) on middle span per Completed Cross Section
+  if (isCenterSpan) {
+    const outZ = edgeZ + (edgeZ < 0 ? -0.45 : +0.45);
+    group.add(box(0.12, 0.8, 0.45, M.lampPost, sx, DECK_Y - 0.2, outZ, false));
+    group.add(cyl(0.18, 0.18, 0.35, 8, M.chanGreen, sx, DECK_Y - 0.65, outZ, false));
+    group.add(cyl(0.15, 0.15, 0.3, 8, M.chanRed, sx - NEW_SPAN_W / 2 + 0.5, DECK_Y - 0.65, outZ, false));
+    group.add(cyl(0.15, 0.15, 0.3, 8, M.chanRed, sx + NEW_SPAN_W / 2 - 0.5, DECK_Y - 0.65, outZ, false));
+  }
+}
+
+// Exact P6 Pier Dates (Piers 1..5 West->East) so every span lands on completed pier caps!
+const PIER_DATES_N = [
+  { pile: d(2026,11,9),  cap: d(2027,1,6) },  // Pier 1 (N)
+  { pile: d(2026,12,11), cap: d(2026,12,18) },// Pier 2 (N)
+  { pile: d(2027,1,13),  cap: d(2027,1,21) }, // Pier 3 (N)
+  { pile: d(2026,12,9),  cap: d(2027,2,18) }, // Pier 4 (N)
+  { pile: d(2026,11,10), cap: d(2027,3,16) }  // Pier 5 (N)
+];
+const PIER_DATES_S = [
+  { pile: d(2027,10,29), cap: d(2028,3,9) },  // Pier 1 (S)
+  { pile: d(2027,12,3),  cap: d(2027,12,16) },// Pier 2 (S)
+  { pile: d(2028,1,7),   cap: d(2028,1,25) }, // Pier 3 (S)
+  { pile: d(2027,11,29), cap: d(2028,2,18) }, // Pier 4 (S)
+  { pile: d(2027,10,25), cap: d(2028,3,9) }   // Pier 5 (S)
+];
+
+// Exact P6 Span Dates (Spans 1..6 West->East):
+// Phase 2 order: Span 2 -> Span 3 -> Span 4 -> Span 1 -> Span 5 -> Span 6
+const SPAN_DATES_N = [
+  { s: d(2027,3,2),  e: d(2027,3,10) }, // Span 1 (SS1070)
+  { s: d(2027,1,13), e: d(2027,1,21) }, // Span 2 (SS1080)
+  { s: d(2027,1,28), e: d(2027,2,5)  }, // Span 3 (SS1090)
+  { s: d(2027,2,25), e: d(2027,3,5)  }, // Span 4 (SS1100)
+  { s: d(2027,3,23), e: d(2027,3,30) }, // Span 5 (SS1110)
+  { s: d(2027,5,4),  e: d(2027,5,12) }  // Span 6 (SS1120)
+];
+// Phase 3 order: Span 3 -> Span 4 -> Spans 2 & 5 -> Spans 1 & 6
+const SPAN_DATES_S = [
+  { s: d(2028,4,18), e: d(2028,4,25) }, // Span 1 (SS2140)
+  { s: d(2028,3,16), e: d(2028,3,22) }, // Span 2 (SS2150)
+  { s: d(2028,2,1),  e: d(2028,2,7)  }, // Span 3 (SS2160)
+  { s: d(2028,2,25), e: d(2028,3,2)  }, // Span 4 (SS2170)
+  { s: d(2028,3,16), e: d(2028,3,24) }, // Span 5 (SS2180)
+  { s: d(2028,4,18), e: d(2028,4,27) }  // Span 6 (SS2190)
+];
+
+for (let i = 0; i < N_NEW_SPANS; i++) {
+  const sx = -L / 2 + NEW_SPAN_W * (i + 0.5);
+  const isMid = (i === 2 || i === 3);
+
+  // North superstructure: 5 individual Bulb Tee girders -> closure/diaphragm deck -> barrier -> handrail/lights
+  const gN = new THREE.Group();
+  const girdersN = [];
+  for (let k = 0; k < 5; k++) {
+    const gz = NW_N + 0.5 + k * ((nW - 1.0) / 4);
+    const gr = new THREE.Group();
+    gr.add(box(NEW_SPAN_W - 0.14, 0.68, 0.22, M.girder, sx, DECK_Y - 0.68, gz));       // web
+    gr.add(box(NEW_SPAN_W - 0.14, 0.18, 0.48, M.girder, sx, DECK_Y - 0.98, gz, false)); // bottom flange
+    gr.add(box(NEW_SPAN_W - 0.14, 0.16, 0.64, M.girder, sx, DECK_Y - 0.38, gz, false)); // top bulb
+    gN.add(gr);
+    girdersN.push(gr);
+  }
+  const deckN = box(NEW_SPAN_W - 0.06, 0.34, nW, M.newDeck, sx, DECK_Y - 0.17, nZ);
+  gN.add(deckN);
+  const barrierN = box(NEW_SPAN_W - 0.06, 0.78, BARRIER_W, M.barrierConc, sx, DECK_Y + 0.39, NW_N - BARRIER_W / 2);
+  gN.add(barrierN);
+  const adornN = new THREE.Group();
+  addBridgeAdornments(adornN, sx, NW_N - BARRIER_W / 2, isMid);
+  gN.add(adornN);
+  scene.add(gN);
+  newSpansN.push({ group: gN, girders: girdersN, deck: deckN, barrier: barrierN, adorn: adornN, idx: i, ...SPAN_DATES_N[i] });
+
+  // South superstructure: 5 individual Bulb Tee girders -> closure/diaphragm deck -> sidewalk & barrier -> handrail/lights
+  const gS = new THREE.Group();
+  const girdersS = [];
+  for (let k = 0; k < 5; k++) {
+    const gz = NW_JOINT + 0.55 + k * ((sW - 1.1) / 4);
+    const gr = new THREE.Group();
+    gr.add(box(NEW_SPAN_W - 0.14, 0.68, 0.22, M.girder, sx, DECK_Y - 0.68, gz));
+    gr.add(box(NEW_SPAN_W - 0.14, 0.18, 0.48, M.girder, sx, DECK_Y - 0.98, gz, false));
+    gr.add(box(NEW_SPAN_W - 0.14, 0.16, 0.64, M.girder, sx, DECK_Y - 0.38, gz, false));
+    gS.add(gr);
+    girdersS.push(gr);
+  }
+  const deckS = box(NEW_SPAN_W - 0.06, 0.34, sW, M.newDeck, sx, DECK_Y - 0.17, sZ);
+  gS.add(deckS);
+  const swS = box(NEW_SPAN_W - 0.06, 0.2, 5.75 * FT, M.permSW, sx, DECK_Y + 0.1, NW_S - (5.75 * FT) / 2);
+  gS.add(swS);
+  const barrierS = box(NEW_SPAN_W - 0.06, 0.78, BARRIER_W, M.barrierConc, sx, DECK_Y + 0.39, NW_S + BARRIER_W / 2);
+  gS.add(barrierS);
+  const adornS = new THREE.Group();
+  addBridgeAdornments(adornS, sx, NW_S + BARRIER_W / 2, isMid);
+  gS.add(adornS);
+  scene.add(gS);
+  newSpansS.push({ group: gS, girders: girdersS, deck: deckS, sw: swS, barrier: barrierS, adorn: adornS, idx: i, ...SPAN_DATES_S[i] });
+}
+
+const permSidewalkNorth = box(L, 0.2, 5.75 * FT, M.permSW, 0, DECK_Y + 0.1, NW_N + (5.75 * FT) / 2);
+permSidewalkNorth.visible = false;
+scene.add(permSidewalkNorth);
+
+const finalStripes = new THREE.Group();
+for (let sx = -33; sx <= 33; sx += 5) {
+  finalStripes.add(box(2.5, 0.05, 0.18, M.yellowLine, sx, DECK_Y + 0.03, -2.2, false));
+  finalStripes.add(box(2.5, 0.05, 0.18, M.yellowLine, sx, DECK_Y + 0.03, +0.1, false));
+  finalStripes.add(box(4.8, 0.05, 0.14, M.whiteLine, sx, DECK_Y + 0.03, -4.4, false));
+  finalStripes.add(box(4.8, 0.05, 0.14, M.whiteLine, sx, DECK_Y + 0.03, +2.3, false));
+}
+finalStripes.visible = false;
+scene.add(finalStripes);
+
+/* =====================================================================
+ *  7. FOUR DETAILED TRESTLES (NW, NE, SW, SE) — NEVER MEET IN CENTER!
+ * ===================================================================== */
+function createDetailedCrane() {
+  const g = new THREE.Group();
+  // Tracks
+  g.add(box(3.4, 0.65, 0.65, M.craneDark, 0, 0.32, -1.0));
+  g.add(box(3.4, 0.65, 0.65, M.craneDark, 0, 0.32, +1.0));
+  g.add(box(2.6, 0.4, 1.8, M.steel, 0, 0.55, 0));
+  // Rotating cab + counterweight + glass
+  g.add(box(2.6, 1.35, 1.9, M.crane, -0.2, 1.4, 0));
+  g.add(box(0.85, 0.9, 1.65, M.craneDark, -1.65, 1.35, 0));
+  g.add(box(0.8, 0.75, 1.2, M.windowGlass, 0.9, 1.55, 0, false));
+  // Lattice boom + hoist cable
+  const boom = new THREE.Group();
+  boom.position.set(0.8, 1.8, 0);
+  boom.rotation.z = 0.78;
+  boom.add(box(10.5, 0.16, 0.65, M.crane, 5.2, 0.25, 0));
+  boom.add(box(10.5, 0.16, 0.65, M.crane, 5.2, -0.25, 0));
+  for (let bx = 1.0; bx <= 9.5; bx += 1.4) {
+    boom.add(box(0.14, 0.6, 0.65, M.craneDark, bx, 0, 0, false));
+  }
+  g.add(boom);
+  g.add(cyl(0.05, 0.05, 5.2, 5, M.craneDark, 7.9, 6.2, 0, false));
+  g.add(box(0.45, 0.55, 0.45, M.crane, 7.9, 3.5, 0, false));
+  return g;
+}
+
+function createTrestle(sideX, zCenter) {
+  const bays = [];
+  const N_BAYS = 5, BAY_LEN = 6.5, T_Y = 3.1; // Stops at |x| = 3.5 -> 7-unit center gap!
+  for (let i = 0; i < N_BAYS; i++) {
+    const xOuter = sideX * (36 - i * BAY_LEN);
+    const xInner = sideX * (36 - (i + 1) * BAY_LEN);
+    const xMid = (xOuter + xInner) / 2;
+    const g = new THREE.Group();
+    // Timber deck + steel stringers + pile cap + tubular steel piles + yellow safety rails
+    g.add(box(BAY_LEN - 0.1, 0.32, 3.0, M.trestleDeck, xMid, T_Y, zCenter));
+    g.add(box(BAY_LEN - 0.1, 0.35, 0.22, M.trestleSteel, xMid, T_Y - 0.32, zCenter - 1.1));
+    g.add(box(BAY_LEN - 0.1, 0.35, 0.22, M.trestleSteel, xMid, T_Y - 0.32, zCenter + 1.1));
+    g.add(box(0.55, 0.42, 3.4, M.trestleSteel, xInner, T_Y - 0.62, zCenter));
+    g.add(cyl(0.24, 0.26, T_Y - BED_Y - 0.5, 8, M.trestleSteel, xInner, (T_Y - 0.5 + BED_Y) / 2, zCenter - 1.15));
+    g.add(cyl(0.24, 0.26, T_Y - BED_Y - 0.5, 8, M.trestleSteel, xInner, (T_Y - 0.5 + BED_Y) / 2, zCenter + 1.15));
+    const outerRailZ = zCenter + (zCenter < 0 ? -1.42 : +1.42);
+    g.add(box(BAY_LEN - 0.1, 0.1, 0.1, M.trestleRail, xMid, T_Y + 0.85, outerRailZ, false));
+    g.add(box(0.12, 0.85, 0.12, M.trestleRail, xInner, T_Y + 0.45, outerRailZ, false));
+    g.visible = false;
+    scene.add(g);
+    bays.push(g);
+  }
+  const crane = createDetailedCrane();
+  crane.position.set(sideX * 34, T_Y + 0.16, zCenter);
+  crane.rotation.y = sideX === -1 ? 0 : Math.PI;
+  crane.visible = false;
+  scene.add(crane);
+  return { bays, crane, sideX, bayLen: BAY_LEN };
+}
+
+const trestleNW = createTrestle(-1, NW_N - 4.3);
+const trestleNE = createTrestle(+1, NW_N - 4.3);
+const trestleSW = createTrestle(-1, NW_S + 4.3);
+const trestleSE = createTrestle(+1, NW_S + 4.3);
+
+function updateTrestle(tr, t, tAdvStart, tAdvEnd, tRetStart, tRetEnd, pillEl) {
+  let activeCount = 0, state = 'idle';
+  if (t < tAdvStart) { activeCount = 0; state = 'idle'; }
+  else if (t <= tAdvEnd) { activeCount = Math.ceil(prog(t, tAdvStart, tAdvEnd) * tr.bays.length); state = 'adv'; }
+  else if (t < tRetStart) { activeCount = tr.bays.length; state = 'adv'; }
+  else if (t <= tRetEnd) { activeCount = Math.ceil((1 - prog(t, tRetStart, tRetEnd)) * tr.bays.length); state = 'ret'; }
+  else { activeCount = 0; state = 'done'; }
+
+  tr.bays.forEach((b, i) => { b.visible = i < activeCount; });
+  if (activeCount > 0) {
+    tr.crane.visible = true;
+    tr.crane.position.x = tr.sideX * (36 - (activeCount - 0.5) * tr.bayLen);
+  } else {
+    tr.crane.visible = false;
+  }
+  const label = tr === trestleNW ? 'NW' : tr === trestleNE ? 'NE' : tr === trestleSW ? 'SW' : 'SE';
+  pillEl.className = 'tr-pill' + (state === 'idle' ? '' : ' ' + state);
+  pillEl.textContent = state === 'adv' ? `${label} → (${activeCount}/5)` :
+                       state === 'ret' ? `${label} ← (${activeCount}/5)` :
+                       state === 'done' ? `${label} ✓` : `${label}`;
+}
+
+/* =====================================================================
+ *  8. ANIMATED TRAFFIC & LABELS
+ * ===================================================================== */
+const cars = [];
+const carColors = [0xdc2626, 0x2563eb, 0xf1f5f9, 0xeab308, 0x16a34a, 0x64748b, 0x1e293b, 0xe85d1a];
+for (let i = 0; i < 14; i++) {
+  const g = new THREE.Group();
+  const isTruck = (i % 4 === 0);
+  if (isTruck) {
+    // MUTCD-style white box truck
+    g.add(box(1.3, 1.15, 1.45, mat(0xeab308), 1.35, 0.78, 0));
+    g.add(box(3.1, 1.65, 1.55, mat(0xf1f5f9), -0.85, 1.12, 0));
+    g.add(box(0.48, 0.32, 1.6, M.craneDark, 1.3, 0.22, 0, false));
+    g.add(box(0.48, 0.32, 1.6, M.craneDark, -1.35, 0.22, 0, false));
+  } else {
+    g.add(box(2.7, 0.66, 1.35, mat(carColors[i % carColors.length]), 0, 0.44, 0));
+    g.add(box(1.45, 0.52, 1.15, mat(0xe2e8f0), -0.1, 0.94, 0));
+    g.add(box(0.45, 0.28, 1.42, M.craneDark, 0.78, 0.2, 0, false));
+    g.add(box(0.45, 0.28, 1.42, M.craneDark, -0.78, 0.2, 0, false));
+  }
+  scene.add(g);
+  cars.push({ mesh: g, dir: i % 2 === 0 ? 1 : -1, x: -106 + (i * 16.5) % 212, speed: 13 + (i % 3) * 3.0 });
+}
+let showCars = true, showLabels = true;
+
+const labelDefs = [
+  { text: 'WEST BANK · Selbyville', pos: new THREE.Vector3(-64, 6.8, -2), cls: 'geo' },
+  { text: 'EAST BANK · Fenwick Island', pos: new THREE.Vector3(64, 6.8, -2), cls: 'geo' },
+  { text: 'The Ditch', pos: new THREE.Vector3(0, 1.5, 30), cls: 'water' },
+  { text: 'Bennett Ave', pos: new THREE.Vector3(-94, 6.5, -36), cls: 'road' },
+  { text: 'Madison Ave', pos: new THREE.Vector3(-72, 6.5, -37), cls: 'road' },
+  { text: 'Rd 58E', pos: new THREE.Vector3(-60, 6.5, 30), cls: 'road' },
+  { text: 'Jefferson Ave', pos: new THREE.Vector3(-84, 6.5, 30), cls: 'road' },
+  { text: 'Rd 58D / Dukes Ave', pos: new THREE.Vector3(96, 6.5, 30), cls: 'road' },
+  { text: 'Catch 54', pos: new THREE.Vector3(-43, 13.0, -34), cls: '' },
+  { text: 'Aesthetic Center', pos: new THREE.Vector3(-62, 11.5, -13.5), cls: '' },
+  { text: 'Harpoon Hanna\'s', pos: new THREE.Vector3(27, 13.5, 29), cls: '' },
+  { text: 'Island Watersports', pos: new THREE.Vector3(45, 11.5, 44), cls: '' },
+  { text: 'Trestle NW', pos: new THREE.Vector3(-20, 5.2, NW_N - 4.3), cls: 'tr', key: 'nw' },
+  { text: 'Trestle NE', pos: new THREE.Vector3(+20, 5.2, NW_N - 4.3), cls: 'tr', key: 'ne' },
+  { text: 'Trestle SW', pos: new THREE.Vector3(-20, 5.2, NW_S + 4.3), cls: 'tr', key: 'sw' },
+  { text: 'Trestle SE', pos: new THREE.Vector3(+20, 5.2, NW_S + 4.3), cls: 'tr', key: 'se' }
+];
+const labelsLayer = document.getElementById('labels-layer');
+const labelEls = labelDefs.map(def => {
+  const el = document.createElement('div');
+  el.className = 'lbl-3d ' + (def.cls || '');
+  el.textContent = def.text;
+  labelsLayer.appendChild(el);
+  return { ...def, el };
+});
+
+function updateLabels() {
+  if (!showLabels) { labelsLayer.style.display = 'none'; return; }
+  labelsLayer.style.display = 'block';
+  const w = window.innerWidth, h = window.innerHeight;
+  labelEls.forEach(item => {
+    if (item.key === 'nw' && !trestleNW.bays[0].visible) { item.el.style.display = 'none'; return; }
+    if (item.key === 'ne' && !trestleNE.bays[0].visible) { item.el.style.display = 'none'; return; }
+    if (item.key === 'sw' && !trestleSW.bays[0].visible) { item.el.style.display = 'none'; return; }
+    if (item.key === 'se' && !trestleSE.bays[0].visible) { item.el.style.display = 'none'; return; }
+    const v = item.pos.clone().project(camera);
+    if (v.z > 1) { item.el.style.display = 'none'; return; }
+    item.el.style.display = 'block';
+    item.el.style.left = ((v.x * 0.5 + 0.5) * w) + 'px';
+    item.el.style.top  = ((-v.y * 0.5 + 0.5) * h) + 'px';
+  });
+}
+
+/* =====================================================================
+ *  9. 4D SIMULATION STATE UPDATE
+ * ===================================================================== */
+const elDate   = document.getElementById('current-date');
+const elPct    = document.getElementById('pct-badge');
+const elBadge  = document.getElementById('phase-badge');
+const elDesc   = document.getElementById('phase-desc');
+const elDemo   = document.getElementById('m-demo');
+const elPiers  = document.getElementById('m-piers');
+const elSpans  = document.getElementById('m-spans');
+const elBennett = document.getElementById('bennett-alert');
+const elBudgetEarned = document.getElementById('budget-earned');
+const elBudgetPct    = document.getElementById('budget-pct');
+const elBudgetFill   = document.getElementById('budget-fill');
+const elDrwEarned    = document.getElementById('drw-earned');
+const elDrwRem       = document.getElementById('drw-rem');
+const elDrwList      = document.getElementById('drw-list');
+const drawerEl       = document.getElementById('schedule-drawer');
+const btnDrawerArrow = document.getElementById('btn-drawer-arrow');
+
+const monthsEn = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fmtDate(t) {
+  const dt = new Date(t);
+  return `${monthsEn[dt.getUTCMonth()]} ${String(dt.getUTCDate()).padStart(2,'0')}, ${dt.getUTCFullYear()}`;
+}
+function fmtShort(t) {
+  const dt = new Date(t);
+  return `${monthsEn[dt.getUTCMonth()]} ${dt.getUTCDate()}, '${String(dt.getUTCFullYear()).slice(2)}`;
+}
+function fmtUSD(v) {
+  return '$' + Math.round(v).toLocaleString('en-US');
+}
+function fmtM(v) {
+  return '$' + (v / 1e6).toFixed(2) + 'M';
+}
+
+let drawerOpen = false;
+let drawerFilter = 'all';
+function setDrawer(open) {
+  drawerOpen = open;
+  drawerEl.classList.toggle('open', open);
+  btnDrawerArrow.textContent = open ? 'Close ▾' : 'Open ▸';
+  if (open) renderDrawer(simT);
+}
+document.getElementById('btn-drawer').addEventListener('click', () => setDrawer(!drawerOpen));
+document.getElementById('btn-drawer-close').addEventListener('click', () => setDrawer(false));
+
+// Mobile responsive HUD toggles
+const infoPanelEl = document.getElementById('info-panel');
+const camPanelEl  = document.getElementById('cam-panel');
+document.getElementById('m-btn-info').addEventListener('click', e => {
+  const open = infoPanelEl.classList.toggle('expanded');
+  e.target.textContent = open ? 'Details ▴' : 'Details ▾';
+  e.target.classList.toggle('active', open);
+});
+document.getElementById('m-btn-cams').addEventListener('click', e => {
+  const open = camPanelEl.classList.toggle('mobile-open');
+  e.target.classList.toggle('active', open);
+});
+document.getElementById('m-btn-drawer').addEventListener('click', () => {
+  camPanelEl.classList.remove('mobile-open');
+  setDrawer(!drawerOpen);
+});
+document.querySelectorAll('.flt-btn').forEach(b => b.addEventListener('click', () => {
+  drawerFilter = b.dataset.flt;
+  document.querySelectorAll('.flt-btn').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  renderDrawer(simT);
+}));
+
+function renderDrawer(t) {
+  let activeCnt = 0, doneCnt = 0, pendCnt = 0;
+  const rows = [];
+  SCHEDULE_ITEMS.forEach(item => {
+    const p = prog(t, item.s, item.e);
+    const status = p >= 1 ? 'done' : (t >= item.s ? 'active' : 'pending');
+    if (status === 'done') doneCnt++;
+    else if (status === 'active') activeCnt++;
+    else pendCnt++;
+    if (drawerFilter === 'all' || drawerFilter === status) {
+      const earned = item.cost * p;
+      const stLbl = status === 'done' ? 'Completed' : status === 'active' ? 'In Progress' : 'Upcoming';
+      rows.push(
+        `<div class="act-row ${status}" data-jump-ts="${item.s}">` +
+          `<div class="act-top"><span class="act-id">${item.id} · Phase ${item.phase}</span><span class="act-status ${status}">${stLbl}</span></div>` +
+          `<div class="act-name">${item.name}</div>` +
+          `<div class="act-meta"><span>${fmtShort(item.s)} – ${fmtShort(item.e)}</span><span>${fmtUSD(earned)} / ${fmtUSD(item.cost)} (${Math.round(p * 100)}%)</span></div>` +
+          `<div class="act-prog-bar"><div class="act-prog-fill" style="width:${(p * 100).toFixed(1)}%"></div></div>` +
+        `</div>`
+      );
+    }
+  });
+  document.getElementById('cnt-all').textContent  = SCHEDULE_ITEMS.length;
+  document.getElementById('cnt-act').textContent  = activeCnt;
+  document.getElementById('cnt-done').textContent = doneCnt;
+  document.getElementById('cnt-pend').textContent = pendCnt;
+  elDrwList.innerHTML = rows.join('') || '<div style="padding:14px;color:#94a3b8;font-size:11px;text-align:center;">No activities match this filter at the current date.</div>';
+  elDrwList.querySelectorAll('.act-row').forEach(row => {
+    row.addEventListener('click', () => {
+      simT = Number(row.dataset.jumpTs);
+      syncSliderFromT();
+      updateSimulation(simT);
+    });
+  });
+}
+
+let currentPhaseId = 1;
+function updateSimulation(t) {
+  elDate.textContent = fmtDate(t);
+  elPct.textContent = (prog(t, T_START, T_END) * 100).toFixed(1) + '%';
+
+  const ph = PHASES.find(p => t >= p.start && t <= p.end) || PHASES[PHASES.length - 1];
+  currentPhaseId = ph.id;
+  elBadge.textContent = ph.name;
+  elBadge.style.background = ph.color;
+  elBadge.style.color = ph.id === 2 ? '#111827' : '#ffffff';
+  elDesc.textContent = ph.desc;
+
+  document.querySelectorAll('.pj-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`.pj-btn.p${ph.id}`)?.classList.add('active');
+
+  const p1Demo = prog(t, d(2026,2,26), d(2026,3,27));
+  existSouthParapet.forEach((m, i) => { m.visible = (i / existSouthParapet.length) >= p1Demo; });
+  tempSidewalkSouth.visible = t >= d(2026,3,30) && t < d(2027,10,7);
+  p1TempApproachSW.visible  = t >= d(2026,4,27) && t < d(2027,10,7); // MPT1032/1034 East & West Temp Approach Walks
+  barrierP1S.visible = t >= d(2026,2,17) && t < d(2026,10,6);
+
+  wetlandAccess.visible = t >= d(2026,10,12);
+  nwRetainingWall.visible = t >= d(2027,3,11);
+  seToeWall.visible = t >= d(2028,4,18);
+  workTrucksP2.visible = ph.id === 2;
+  workTrucksP3.visible = ph.id === 3;
+
+  // Abutments & Approach Slabs (Phase 2 North / Phase 3 South) — zero overlap with existing stubs!
+  const hasNewAbN = t >= d(2027,2,16);
+  const hasNewAbS = t >= d(2028,4,7);
+  abExistN.visible      = t < d(2026,10,21);
+  abExistS.visible      = t < d(2027,10,11);
+  abNewN.visible        = hasNewAbN;
+  abNewS.visible        = hasNewAbS;
+  existAppStubN.visible = !hasNewAbN;
+  existAppStubS.visible = !hasNewAbS;
+
+  // Phase 2 Approach Road Work (West STA 469-476 & East STA 481-491)
+  p2ApproachEarth.visible = t >= d(2026,10,23) && t < d(2026,11,19);
+  p2ApproachPave.visible  = t >= d(2026,11,19) && t < d(2028,6,27);
+  p2SharedPath.visible    = t >= d(2026,11,13);
+  p2GuardSwales.visible   = t >= d(2026,11,25);
+
+  // Phase 3 South Approach Road Work & Dukes Road Intersection (DR2020-DR2050)
+  p3ApproachEarth.visible = t >= d(2027,10,13) && t < d(2027,11,3);
+  p3ApproachPave.visible  = t >= d(2027,11,3)  && t < d(2028,6,27);
+  p3DukesIsland.visible   = t >= d(2027,10,20);
+
+  // Phase 5 Final Mill & Overlay Lighthouse Road (SS3040-SS3050)
+  const p5Done = t >= d(2028,6,27);
+  p5ApproachOverlay.visible = p5Done;
+  existAppGroup.visible     = !p5Done;
+
+  const bennettActive = t >= d(2026,11,4) && t <= d(2026,11,12);
+  bennettOldSeg.visible = t < d(2026,11,4);
+  bennettWork.visible   = bennettActive;
+  bennettNew.visible    = t > d(2026,11,12);
+  elBennett.style.display = bennettActive ? 'block' : 'none';
+
+  barrierP2N.visible = t >= d(2026,10,8) && t < d(2027,10,1);
+  barrierP2S.visible = t >= d(2026,10,8) && t < d(2027,10,7);
+  barrierP3N.visible = t >= d(2027,10,4) && t < d(2028,6,2);
+  drumsP4.visible    = t >= d(2028,5,22) && t < d(2028,6,29);
+
+  updateTrestle(trestleNW, t, d(2026,10,22), d(2026,12,7), d(2026,12,28), d(2027,1,29), document.getElementById('tr-nw'));
+  updateTrestle(trestleNE, t, d(2026,10,23), d(2027,1,12), d(2027,2,8),   d(2027,4,7),  document.getElementById('tr-ne'));
+  updateTrestle(trestleSW, t, d(2027,10,13), d(2027,12,2), d(2028,2,8),   d(2028,3,30), document.getElementById('tr-sw'));
+  updateTrestle(trestleSE, t, d(2027,10,12), d(2028,1,6),  d(2028,2,8),   d(2028,3,30), document.getElementById('tr-se'));
+
+  const p2DemoP = prog(t, d(2026,10,19), d(2027,1,14));
+  let demoedNorth = 0;
+  existNorthPiers.forEach(p => {
+    const gone = p2DemoP >= (p.order + 0.5) / 6;
+    p.group.visible = !gone; if (gone) demoedNorth++;
+  });
+  existNorthSpans.forEach(s => { s.group.visible = p2DemoP < (s.order + 0.5) / 6.2; });
+
+  const p3DemoP = prog(t, d(2027,10,7), d(2028,1,24));
+  let demoedSouth = 0;
+  existSouthPiers.forEach(p => {
+    const gone = p3DemoP >= (p.order + 0.5) / 6;
+    p.group.visible = !gone; if (gone) demoedSouth++;
+  });
+  existSouthSpans.forEach(s => { s.group.visible = p3DemoP < (s.order + 0.5) / 6.2; });
+
+  // Exact P6 Pier Timing (Piers 1..5 North & South)
+  let builtPiersN = 0;
+  newPiersN.forEach((p, idx) => {
+    const show = t >= PIER_DATES_N[idx].pile;
+    p.group.visible = show;
+    if (t >= PIER_DATES_N[idx].cap) builtPiersN++;
+  });
+
+  // Exact P6 Phase 2 Superstructure Sequence: Span 2 -> 3 -> 4 -> 1 -> 5 -> 6
+  // Within each span: first 68% sets the 5 Deck Bulb Tee girders one-by-one; remaining 32% pours diaphragms/deck!
+  let builtSpansN = 0;
+  newSpansN.forEach(s => {
+    const p = prog(t, s.s, s.e);
+    const girderCount = p <= 0 ? 0 : Math.min(5, Math.ceil((p / 0.68) * 5));
+    s.girders.forEach((gr, k) => { gr.visible = k < girderCount; });
+    const deckDone = p >= 0.68;
+    s.deck.visible = deckDone;
+    s.deck.material = t >= d(2028,6,15) ? M.newOverlay : M.newDeck;
+    // Barriers: SS1050 West (Spans 1-3: May 13-18, 2027), SS1055 East (Spans 4-6: May 25-28, 2027)
+    s.barrier.visible = s.idx < 3 ? (t >= d(2027,5,13)) : (t >= d(2027,5,25));
+    // Handrail & lighting: SS1060 (May 19-28, 2027)
+    s.adorn.visible   = t >= d(2027,5,19);
+    if (deckDone) builtSpansN++;
+  });
+  tempSidewalkNorth.visible = t >= d(2027,4,29) && t < d(2028,6,10);
+
+  let builtPiersS = 0;
+  newPiersS.forEach((p, idx) => {
+    const show = t >= PIER_DATES_S[idx].pile;
+    p.group.visible = show;
+    if (t >= PIER_DATES_S[idx].cap) builtPiersS++;
+  });
+
+  // Exact P6 Phase 3 Superstructure Sequence: Span 3 -> 4 -> Spans 2 & 5 -> Spans 1 & 6
+  let builtSpansS = 0;
+  newSpansS.forEach(s => {
+    const p = prog(t, s.s, s.e);
+    const girderCount = p <= 0 ? 0 : Math.min(5, Math.ceil((p / 0.68) * 5));
+    s.girders.forEach((gr, k) => { gr.visible = k < girderCount; });
+    const deckDone = p >= 0.68;
+    s.deck.visible = deckDone;
+    s.deck.material = t >= d(2028,6,21) ? M.newOverlay : M.newDeck;
+    // South Barrier & Sidewalk: SS2100 (May 8-12, 2028); Handrail & lighting: SS2110 (May 15-19, 2028)
+    s.barrier.visible = t >= d(2028,5,8);
+    s.sw.visible      = t >= d(2028,5,8);
+    s.adorn.visible   = t >= d(2028,5,15);
+    if (deckDone) builtSpansS++;
+  });
+
+  permSidewalkNorth.visible = t >= d(2028,6,10);
+  finalStripes.visible = t >= d(2028,6,29);
+
+  elDemo.textContent = `${ph.id <= 2 ? demoedNorth : Math.max(demoedNorth, demoedSouth)} / 11`;
+  elPiers.textContent = `${builtPiersN === 5 && builtPiersS === 5 ? 5 : builtPiersN} / 5`;
+  elSpans.textContent = `${builtSpansN + builtSpansS} / 12`;
+
+  // 5D Earned Value / Budget calculation across all scheduled activities
+  let totalEarned = 0;
+  for (let i = 0; i < SCHEDULE_ITEMS.length; i++) {
+    totalEarned += SCHEDULE_ITEMS[i].cost * prog(t, SCHEDULE_ITEMS[i].s, SCHEDULE_ITEMS[i].e);
+  }
+  const costPct = (totalEarned / CONTRACT_TOTAL) * 100;
+  elBudgetEarned.textContent = fmtM(totalEarned);
+  elBudgetPct.textContent    = costPct.toFixed(1) + '%';
+  elBudgetFill.style.width   = costPct.toFixed(1) + '%';
+  elDrwEarned.textContent    = fmtUSD(totalEarned);
+  elDrwRem.textContent       = fmtUSD(Math.max(0, CONTRACT_TOTAL - totalEarned));
+  if (drawerOpen) renderDrawer(t);
+}
+
+/* =====================================================================
+ *  10. CAMERAS, TIMELINE CONTROLS & ANIMATION LOOP (WITH REALISTIC TIDES)
+ * ===================================================================== */
+const CAM_PRESETS = {
+  iso:     { pos: [-54, 40, 68],   tgt: [0, 2.8, 0] },
+  aerial:  { pos: [0, 128, 18],    tgt: [0, 0, 4] },
+  section: { pos: [-56, 8.2, -0.5],tgt: [0, 4.4, -0.5] },
+  north:   { pos: [-14, 24, -52],  tgt: [-8, 3.2, -6] },
+  south:   { pos: [24, 26, +58],   tgt: [16, 3.2, +6] },
+  trestle: { pos: [-26, 17, -34],  tgt: [-3, 2.4, -8] },
+  westApp: { pos: [-96, 26, -34],  tgt: [-54, 4.5, -5] },
+  eastApp: { pos: [104, 26, +38],  tgt: [56, 4.5, +4] }
+};
+let camAnim = null;
+function goCamera(name) {
+  const p = CAM_PRESETS[name]; if (!p) return;
+  camAnim = { p0: camera.position.clone(), p1: new THREE.Vector3(...p.pos), t0: controls.target.clone(), t1: new THREE.Vector3(...p.tgt), k: 0 };
+  document.querySelectorAll('#cam-panel button[data-cam]').forEach(b => b.classList.remove('active'));
+  document.querySelector(`#cam-panel button[data-cam="${name}"]`)?.classList.add('active');
+}
+document.querySelectorAll('#cam-panel button[data-cam]').forEach(b => b.addEventListener('click', () => {
+  goCamera(b.dataset.cam);
+  if (window.innerWidth <= 820) {
+    camPanelEl.classList.remove('mobile-open');
+    document.getElementById('m-btn-cams').classList.remove('active');
+  }
+}));
+document.getElementById('tgl-labels').addEventListener('click', e => { showLabels = !showLabels; e.target.classList.toggle('active', showLabels); });
+document.getElementById('tgl-cars').addEventListener('click', e => { showCars = !showCars; e.target.classList.toggle('active', showCars); cars.forEach(c => c.mesh.visible = showCars); });
+document.getElementById('tgl-axes').addEventListener('click', e => { axesHelper.visible = !axesHelper.visible; e.target.classList.toggle('active', axesHelper.visible); });
+
+const slider = document.getElementById('timeline-slider');
+const btnPlay = document.getElementById('btn-play');
+let playing = false, speed = 0.5, simT = d(2026, 12, 22);
+
+function syncSliderFromT() { slider.value = ((simT - T_START) / T_SPAN) * 1000; }
+slider.addEventListener('input', () => { simT = T_START + (parseFloat(slider.value) / 1000) * T_SPAN; updateSimulation(simT); });
+btnPlay.addEventListener('click', () => { playing = !playing; btnPlay.textContent = playing ? '⏸ Pause' : '▶ Play'; });
+document.getElementById('btn-reset').addEventListener('click', () => { simT = T_START; syncSliderFromT(); updateSimulation(simT); });
+document.querySelectorAll('.spd-btn').forEach(b => b.addEventListener('click', () => {
+  speed = parseFloat(b.dataset.spd);
+  document.querySelectorAll('.spd-btn').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+}));
+document.querySelectorAll('.pj-btn').forEach(b => b.addEventListener('click', () => {
+  const [yy, mm, dd] = b.dataset.jump.split('-').map(Number);
+  simT = d(yy, mm, dd); syncSliderFromT(); updateSimulation(simT);
+}));
+
+syncSliderFromT();
+updateSimulation(simT);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+let lastTs = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTs) / 1000);
+  lastTs = now;
+  const sec = now * 0.001;
+
+  if (playing) {
+    simT += dt * speed * 35 * 86400000;
+    if (simT >= T_END) { simT = T_END; playing = false; btnPlay.textContent = '▶ Play'; }
+    syncSliderFromT();
+    updateSimulation(simT);
+  }
+
+  if (camAnim) {
+    camAnim.k += dt * 2.4;
+    const e = 1 - Math.pow(1 - Math.min(1, camAnim.k), 3);
+    camera.position.lerpVectors(camAnim.p0, camAnim.p1, e);
+    controls.target.lerpVectors(camAnim.t0, camAnim.t1, e);
+    if (camAnim.k >= 1) camAnim = null;
+  }
+
+  // Gentle water ripples (steady water level)
+  const pos = waterGeo.attributes.position.array;
+  for (let i = 0; i < pos.length; i += 3) {
+    const wx = waterBasePos[i], wz = waterBasePos[i + 2];
+    pos[i + 1] = Math.sin(wx * 0.12 + sec * 1.4) * 0.12 +
+                 Math.cos(wz * 0.15 - sec * 1.1) * 0.09;
+  }
+  waterGeo.attributes.position.needsUpdate = true;
+  waterGeo.computeVertexNormals();
+
+  // Gentle boat bobbing
+  floatingBoats.forEach(b => {
+    b.mesh.position.y = 0.05 + Math.sin(sec * 1.8 + b.phase) * 0.06;
+    b.mesh.rotation.z = Math.sin(sec * 1.5 + b.phase) * 0.035;
+    b.mesh.rotation.x = Math.cos(sec * 1.3 + b.phase) * 0.025;
+  });
+
+  // Gentle crane slewing animation on active trestles
+  [trestleNW, trestleNE, trestleSW, trestleSE].forEach((tr, idx) => {
+    if (tr.crane.visible) {
+      const baseRot = tr.sideX === -1 ? 0 : Math.PI;
+      tr.crane.rotation.y = baseRot + Math.sin(sec * 0.55 + idx * 1.4) * 0.28;
+    }
+  });
+
+  // Traffic lanes matched strictly to Phase 1-5 (cropped cleanly to diorama bounds -110..+110)
+  if (showCars) {
+    let laneNorthZ, laneSouthZ;
+    if (currentPhaseId === 1)      { laneNorthZ = -1.6; laneSouthZ = +0.4; }
+    else if (currentPhaseId === 2) { laneNorthZ = +0.0; laneSouthZ = +2.2; }
+    else if (currentPhaseId === 3) { laneNorthZ = -5.2; laneSouthZ = -3.1; }
+    else if (currentPhaseId === 4) { laneNorthZ = -0.3; laneSouthZ = +1.8; }
+    else                           { laneNorthZ = -3.3; laneSouthZ = +1.2; }
+    cars.forEach(c => {
+      c.x += c.dir * c.speed * dt;
+      if (c.x > 110) c.x = -110;
+      if (c.x < -110) c.x = 110;
+      const roadY = getRoadY(c.x);
+      const yNext = getRoadY(c.x + c.dir * 2.0);
+      const baseZ = c.dir > 0 ? +1.3 : -1.5;
+      const bridgeZ = c.dir > 0 ? laneSouthZ : laneNorthZ;
+      const taper = clamp((65 - Math.abs(c.x)) / 25, 0, 1);
+      const cz = baseZ * (1 - taper) + bridgeZ * taper;
+      c.mesh.position.set(c.x, roadY + 0.03, cz);
+      c.mesh.rotation.y = c.dir > 0 ? 0 : Math.PI;
+      c.mesh.rotation.z = Math.atan2(yNext - roadY, 2.0);
+      c.mesh.visible = showCars;
+    });
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+  updateLabels();
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
